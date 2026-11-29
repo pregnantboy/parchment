@@ -99,7 +99,8 @@ struct DocumentWindowView: View {
             document: document,
             fileURL: fileURL,
             controller: controller,
-            agent: status.map { AgentPresence(status: $0, steps: controller.planSteps, follows: followsClaude) },
+            agent: status.map { AgentPresence(status: $0, steps: controller.planSteps, follows: followsClaude) }
+                ?? controller.toolPresence(follows: followsClaude),
             fontSize: fontSize,
             lineHeight: lineHeight,
             isFocusMode: isFocusMode,

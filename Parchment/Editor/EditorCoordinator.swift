@@ -262,7 +262,7 @@ final class EditorCoordinator: NSObject, NSTextViewDelegate {
     /// While Claude works on the file, saves unsaved edits a second after the last one, so Claude
     /// reads them before its next change instead of editing an older copy.
     private func scheduleAutosave() {
-        guard controller.isFollowedByClaude, let url = fileWatcher?.url else { return }
+        guard controller.isFollowedByClaude || controller.isClaudeActive, let url = fileWatcher?.url else { return }
         autosaveTask?.cancel()
         autosaveTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))

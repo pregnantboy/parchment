@@ -14,7 +14,36 @@ packages:
   MarkdownUI:
     url: https://github.com/gonzalezreal/swift-markdown-ui
     from: 2.4.1
+  MCP:
+    url: https://github.com/modelcontextprotocol/swift-sdk
+    from: 0.12.0
 targets:
+  # The command Claude Code and Claude Desktop start to use Parchment's tools (MCP over stdio).
+  # Built into Parchment.app/Contents/MacOS/parchment-mcp.
+  parchment-mcp:
+    type: tool
+    platform: macOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: Packages/ParchmentMCP/Sources/parchment-mcp
+    dependencies:
+      - package: ParchmentCore
+        product: ParchmentBridge
+      - package: ParchmentCore
+        product: ParchmentAgent
+      - package: MCP
+        product: MCP
+    settings:
+      base:
+        PRODUCT_NAME: parchment-mcp
+        PRODUCT_BUNDLE_IDENTIFIER: app.parchment.mcp
+        SWIFT_VERSION: "6.0"
+        MACOSX_DEPLOYMENT_TARGET: "26.0"
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "-"
+        SKIP_INSTALL: YES
+
   Parchment:
     type: application
     platform: macOS
@@ -28,6 +57,13 @@ targets:
         product: ParchmentCore
       - package: ParchmentCore
         product: ParchmentAgent
+      - package: ParchmentCore
+        product: ParchmentBridge
+      - target: parchment-mcp
+        embed: true
+        codeSign: false
+        copy:
+          destination: executables
       - package: MarkdownUI
     info:
       path: Parchment/Info.plist

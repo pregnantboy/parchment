@@ -13,6 +13,8 @@ enum PreferenceKey {
     static let showsOutlineSidebar = "showsOutlineSidebar"
     /// Whether the comments panel shows on the right of document windows.
     static let showsComments = "showsComments"
+    /// Edits Claude makes through Parchment's tools arrive as suggestions to accept or reject.
+    static let claudeEditsAsSuggestions = "claudeEditsAsSuggestions"
     /// Scroll to each change Claude makes in a followed plan.
     static let followClaude = "followClaude"
 }

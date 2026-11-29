@@ -17,6 +17,13 @@ struct AgentPresence: Equatable {
     /// Scroll to each change, unless the user scrolled a moment ago.
     var follows: Bool
 
+    init(isWorking: Bool, lastEditor: String, currentSteps: [StepMark], follows: Bool) {
+        self.isWorking = isWorking
+        self.lastEditor = lastEditor
+        self.currentSteps = currentSteps
+        self.follows = follows
+    }
+
     init(status: PlanStatus, steps: [PlanStep], follows: Bool) {
         isWorking = status.isWorking
         lastEditor = status.session.lastEdit?.owner ?? AgentSession.mainAgentName
