@@ -155,7 +155,7 @@ extension ParchmentTextView {
     /// Scrolls the change into the middle of the window when it is near the edge or off screen,
     /// unless the user scrolled in the last four seconds.
     private func followAgent(to range: NSRange) {
-        guard Date().timeIntervalSince(lastUserScroll) > 4,
+        guard Date().timeIntervalSince(lastUserActivity) > 4,
               let scrollView = enclosingScrollView,
               let rect = lineRect(forCharacterAt: range.location) else { return }
         let clip = scrollView.contentView.bounds

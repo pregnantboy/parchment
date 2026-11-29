@@ -46,16 +46,8 @@ final class ParchmentTextView: NSTextView {
         }
     }
 
-    /// Locked while Claude Code is working on this file. Unlike reading mode, task circles
-    /// can't be ticked either.
-    var isAgentReadOnly = false {
-        didSet {
-            if isAgentReadOnly != oldValue { updateEditability() }
-        }
-    }
-
     private func updateEditability() {
-        isEditable = !isReading && !isAgentReadOnly
+        isEditable = !isReading
     }
 
     /// Wax seals, filigree rules, a large quote mark and diamond bullets.
@@ -86,8 +78,10 @@ final class ParchmentTextView: NSTextView {
     }
     let agentEffects = AgentEffects()
     var agentEffectsLink: CADisplayLink?
-    /// When the user last scrolled by hand. Following Claude pauses for a few seconds after.
-    var lastUserScroll = Date.distantPast
+    /// When the user last scrolled or typed. Following Claude pauses for a few seconds after.
+    var lastUserActivity = Date.distantPast
+    /// Set while changes from disk are applied, so they aren't mistaken for the user's typing.
+    private var isApplyingExternalText = false
 
     /// TextKit 1 text views don't retain their storage, so the view keeps it alive itself.
     private var retainedStorage: NSTextStorage?
@@ -182,33 +176,74 @@ final class ParchmentTextView: NSTextView {
         refreshFocusDimming()
     }
 
-    /// Replaces the text with a newer version from disk, changing only the part that differs, so
-    /// the rest keeps its styling and the selection stays put. The edit bypasses undo (undo
-    /// history is cleared, since its ranges no longer match), so the document is not marked as edited.
-    /// Returns the change, or `nil` when the text is the same.
+    /// Replaces the text with a newer version from disk, changing only the lines that differ, so
+    /// the rest keeps its styling and the selection and caret stay put. Returns the changes, in the
+    /// order they were applied, or none when the text is the same (or an input method is composing).
+    ///
+    /// Without `registersUndo` the edit bypasses undo (whose history is cleared, since its ranges no
+    /// longer match) and the document is not marked as edited: the window simply matches the file.
+    /// With it, the changes form one undo step named "Claude's Edit" that sits after the user's own
+    /// typing, so the user's history stays intact; used when merging into unsaved edits.
     @discardableResult
-    func applyExternalText(_ string: String) -> TextChange? {
-        guard let storage = textStorage, !hasMarkedText() else { return nil }
+    func applyExternalText(_ string: String, registersUndo: Bool = false) -> [TextChange] {
+        guard let storage = textStorage, !hasMarkedText() else { return [] }
         let new = MarkdownText(string)
-        guard let change = TextChange.between(old: currentMarkdownText(), new: new) else { return nil }
+        let changes = TextChange.lineChanges(from: currentMarkdownText(), to: new)
+        guard !changes.isEmpty else { return [] }
 
-        let selection = selectedRange()
-        let replaced = storage.mutableString.substring(with: NSRange(change.oldRange))
-        undoManager?.removeAllActions()
-        storage.beginEditing()
-        storage.replaceCharacters(in: NSRange(change.oldRange), with: new.string(in: change.newRange))
-        storage.endEditing()
+        var selection = selectedRange()
+        var replacedTexts: [String] = []
+        isApplyingExternalText = true
+        defer { isApplyingExternalText = false }
 
-        let start = change.map(selection.location)
-        let end = change.map(NSMaxRange(selection))
-        setSelectedRange(NSRange(location: start, length: max(0, end - start)))
-        styler?.restyle(storage, full: false)
+        if registersUndo {
+            let wasEditable = isEditable
+            isEditable = true
+            breakUndoCoalescing()
+            undoManager?.beginUndoGrouping()
+            for change in changes {
+                let range = NSRange(change.oldRange)
+                let replacement = new.string(in: change.newRange)
+                replacedTexts.append(storage.mutableString.substring(with: range))
+                if shouldChangeText(in: range, replacementString: replacement) {
+                    storage.replaceCharacters(in: range, with: replacement)
+                    didChangeText()
+                }
+                selection = Self.map(selection, through: change)
+            }
+            undoManager?.setActionName(String(localized: "Claude\u{2019}s Edit"))
+            undoManager?.endUndoGrouping()
+            breakUndoCoalescing()
+            isEditable = wasEditable
+        } else {
+            undoManager?.removeAllActions()
+            storage.beginEditing()
+            for change in changes {
+                let range = NSRange(change.oldRange)
+                replacedTexts.append(storage.mutableString.substring(with: range))
+                storage.replaceCharacters(in: range, with: new.string(in: change.newRange))
+                selection = Self.map(selection, through: change)
+            }
+            storage.endEditing()
+            styler?.restyle(storage, full: false)
+        }
+
+        setSelectedRange(NSRange(location: min(selection.location, storage.length),
+                                 length: max(0, min(NSMaxRange(selection), storage.length) - min(selection.location, storage.length))))
         lastFocusState = nil
         refreshFocusDimming()
         if agentPresence != nil {
-            agentDidChangeText(change, replaced: replaced)
+            for (change, replaced) in zip(changes, replacedTexts) {
+                agentDidChangeText(change, replaced: replaced)
+            }
         }
-        return change
+        return changes
+    }
+
+    private static func map(_ range: NSRange, through change: TextChange) -> NSRange {
+        let start = change.map(range.location)
+        let end = change.map(NSMaxRange(range))
+        return NSRange(location: start, length: max(0, end - start))
     }
 
     var markdownLayoutManager: MarkdownLayoutManager? {
@@ -356,6 +391,15 @@ final class ParchmentTextView: NSTextView {
         guard super.shouldChangeText(in: affectedCharRange, replacementString: replacementString) else { return false }
         if let replacementString {
             shiftInkDrops(around: affectedCharRange, replacementLength: replacementString.utf16.count)
+            if !isApplyingExternalText {
+                // The user's own edit: Claude's marks move with the text, and following Claude
+                // pauses so the window doesn't jump away from where the user is typing.
+                lastUserActivity = Date()
+                agentEffects.shift(by: TextChange(
+                    oldRange: MarkdownRange(location: affectedCharRange.location, length: affectedCharRange.length),
+                    newRange: MarkdownRange(location: affectedCharRange.location, length: replacementString.utf16.count)
+                ))
+            }
         }
         return true
     }
@@ -380,7 +424,7 @@ final class ParchmentTextView: NSTextView {
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         // While an input method is composing, the styler's parse is stale; let super commit first.
-        if !hasMarkedText(), !isAgentReadOnly, let boxLocation = taskBoxLocation(at: point) {
+        if !hasMarkedText(), let boxLocation = taskBoxLocation(at: point) {
             if let edit = MarkdownEditing.toggleTaskBox(at: boxLocation, in: currentMarkdownText(), selection: currentSelection) {
                 // Reading mode is read-only except for ticking tasks, so allow this one edit.
                 let wasEditable = isEditable
@@ -581,7 +625,7 @@ final class ParchmentTextView: NSTextView {
     }
 
     override func scrollWheel(with event: NSEvent) {
-        lastUserScroll = Date()
+        lastUserActivity = Date()
         super.scrollWheel(with: event)
     }
 

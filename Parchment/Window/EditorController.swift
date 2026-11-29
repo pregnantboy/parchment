@@ -126,6 +126,30 @@ final class EditorController {
 
     // MARK: Claude
 
+    /// Comments, suggestions and placeholders kept beside the document.
+    var annotations = DocumentAnnotations(documentID: UUID().uuidString)
+
+    /// Who is writing in this file when it changes on disk.
+    var claudeAuthor: AnnotationAuthor { .claudeCode }
+
+    /// Keeps Claude's version of lines the user was editing at the same time, as suggestions on the
+    /// user's text (or, where the user deleted the lines, at the place they were).
+    func addMergeConflicts(_ conflicts: [ThreeWayMerge.Conflict], in text: MarkdownText, author: AnnotationAuthor) {
+        guard !conflicts.isEmpty else { return }
+        let now = Date().timeIntervalSince1970
+        for conflict in conflicts {
+            annotations.suggestions.append(Suggestion(
+                id: UUID().uuidString,
+                anchor: TextAnchor(range: conflict.range, in: text),
+                replacement: conflict.theirs,
+                author: author,
+                origin: .mergeConflict,
+                note: "You and Claude changed these lines at the same time. This is Claude\u{2019}s version.",
+                createdAt: now
+            ))
+        }
+    }
+
     var isFollowedByClaude: Bool {
         AgentMonitor.shared.session(following: fileURL) != nil
     }

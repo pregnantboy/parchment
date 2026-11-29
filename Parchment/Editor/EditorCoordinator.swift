@@ -17,6 +17,10 @@ final class EditorCoordinator: NSObject, NSTextViewDelegate {
     private var lastReportedProgress = -1.0
     /// Watches the document's file so changes made by other programs (like Claude Code) show up.
     private var fileWatcher: FileWatcher?
+    /// Tries a change on disk again once an input method finishes composing.
+    private var diskRetryTask: Task<Void, Never>?
+    /// Saves the user's edits shortly after they stop typing while Claude works on the file.
+    private var autosaveTask: Task<Void, Never>?
 
     init(document: MarkdownDocument, controller: EditorController, metrics: EditorMetrics) {
         self.document = document
@@ -55,7 +59,6 @@ final class EditorCoordinator: NSObject, NSTextViewDelegate {
         textView.isReading = view.isReading
         textView.inkEffect = view.inkEffect
         textView.loadText(document.text)
-        textView.isAgentReadOnly = view.isReadOnly
         textView.isFocusMode = view.isFocusMode
         textView.isTypewriterMode = view.isTypewriterMode
         textView.delegate = self
@@ -98,9 +101,6 @@ final class EditorCoordinator: NSObject, NSTextViewDelegate {
             styler.restyleImageLines(matching: nil)
         }
         watchFile(at: view.fileURL)
-        if textView.isAgentReadOnly != view.isReadOnly {
-            textView.isAgentReadOnly = view.isReadOnly
-        }
         if textView.agentPresence != view.agent {
             textView.agentPresence = view.agent
         }
@@ -127,6 +127,8 @@ final class EditorCoordinator: NSObject, NSTextViewDelegate {
     }
 
     func tearDown() {
+        diskRetryTask?.cancel()
+        autosaveTask?.cancel()
         textView?.stopAgentEffects()
         fileWatcher?.stop()
         fileWatcher = nil
@@ -154,30 +156,76 @@ final class EditorCoordinator: NSObject, NSTextViewDelegate {
         }
     }
 
-    /// Reloads the text from disk, unless the window has unsaved changes (those are never
-    /// overwritten; saving later shows AppKit's usual "changed by another application" choice).
+    /// Takes in a change another program (usually Claude) made to the file.
+    ///
+    /// Without unsaved edits the window simply shows the new text. With unsaved edits, the file's
+    /// previous text, the window and the new text are merged line by line: lines only Claude changed
+    /// come in, the user's own lines stay, and where both changed the same lines the user's text stays
+    /// and Claude's version is kept as a suggestion. Nothing either of them wrote is lost, and the
+    /// window never locks.
     private func fileDidChangeOnDisk() {
-        guard let url = fileWatcher?.url else { return }
-        let appDocument = NSDocumentController.shared.document(for: url)
-        guard appDocument?.isDocumentEdited != true,
+        guard let url = fileWatcher?.url, let textView,
               let data = try? Data(contentsOf: url),
-              let string = String(data: data, encoding: .utf8) else { return }
-        applyExternalText(string)
-        // Tell AppKit the document matches the file now, so a later save doesn't warn that
-        // another application changed it.
-        if let appDocument, !appDocument.isDocumentEdited,
+              let disk = String(data: data, encoding: .utf8) else { return }
+        let base = document.diskText
+        // Parchment's own save coming back.
+        guard disk != base else { return }
+        if textView.hasMarkedText() {
+            // An input method is composing; try again once it has committed.
+            diskRetryTask?.cancel()
+            diskRetryTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled else { return }
+                self?.fileDidChangeOnDisk()
+            }
+            return
+        }
+
+        let appDocument = NSDocumentController.shared.document(for: url)
+        let ours = textView.string
+        if ours == disk {
+            document.diskText = disk
+        } else if appDocument?.isDocumentEdited != true || ours == base {
+            applyExternalText(disk, registersUndo: false)
+            document.diskText = disk
+        } else {
+            let result = ThreeWayMerge.merge(base: MarkdownText(base), ours: MarkdownText(ours), theirs: MarkdownText(disk))
+            applyExternalText(String(decoding: result.text.units, as: UTF16.self), registersUndo: true)
+            document.diskText = disk
+            controller.addMergeConflicts(result.conflicts, in: result.text, author: controller.claudeAuthor)
+            scheduleAutosave()
+        }
+        // Tell AppKit the document matches the file's date now, so a later save doesn't warn that
+        // another application changed it: what that application wrote is already merged in.
+        if let appDocument,
            let date = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date {
             appDocument.fileModificationDate = date
         }
     }
 
-    private func applyExternalText(_ string: String) {
-        guard let textView, let change = textView.applyExternalText(string) else { return }
+    private func applyExternalText(_ string: String, registersUndo: Bool = false) {
+        guard let textView else { return }
+        let changes = textView.applyExternalText(string, registersUndo: registersUndo)
+        guard let last = changes.last else { return }
         document.text = textView.string
         controller.textDidChange(styler.text, lines: styler.lines)
-        controller.externalTextDidChange(change)
+        controller.externalTextDidChange(last)
         if let scrollView = textView.enclosingScrollView {
             reportScrollProgress(of: scrollView, documentHeight: textView.frame.height)
+        }
+    }
+
+    /// While Claude works on the file, saves unsaved edits a second after the last one, so Claude
+    /// reads them before its next change instead of editing an older copy.
+    private func scheduleAutosave() {
+        guard controller.isFollowedByClaude, let url = fileWatcher?.url else { return }
+        autosaveTask?.cancel()
+        autosaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, let self, let textView = self.textView, !textView.hasMarkedText(),
+                  let appDocument = NSDocumentController.shared.document(for: url),
+                  appDocument.isDocumentEdited, let type = appDocument.fileType else { return }
+            appDocument.save(to: url, ofType: type, for: .saveOperation) { _ in }
         }
     }
 
@@ -230,6 +278,7 @@ final class EditorCoordinator: NSObject, NSTextViewDelegate {
     func textDidChange(_ notification: Notification) {
         guard let textView, let storage = textView.textStorage else { return }
         document.text = textView.string
+        scheduleAutosave()
         // Restyling mid-composition would wipe the input method's marked-text underline; the
         // line diff catches up once the composition is committed.
         guard !textView.hasMarkedText() else { return }

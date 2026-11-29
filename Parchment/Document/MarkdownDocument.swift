@@ -17,6 +17,23 @@ nonisolated final class MarkdownDocument: ReferenceFileDocument, @unchecked Send
 
     private let lock = NSLock()
     private var storage: String
+    private var lastDiskText: String
+
+    /// The text the file on disk last had as far as Parchment knows: what it read, or what it last
+    /// wrote. The base of a three-way merge when Claude changes the file while the window has edits,
+    /// and how a save of Parchment's own is told apart from someone else's change.
+    var diskText: String {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return lastDiskText
+        }
+        set {
+            lock.lock()
+            defer { lock.unlock() }
+            lastDiskText = newValue
+        }
+    }
 
     var text: String {
         get {
@@ -33,6 +50,7 @@ nonisolated final class MarkdownDocument: ReferenceFileDocument, @unchecked Send
 
     init(text: String = "") {
         storage = text
+        lastDiskText = text
     }
 
     required init(configuration: ReadConfiguration) throws {
@@ -43,6 +61,7 @@ nonisolated final class MarkdownDocument: ReferenceFileDocument, @unchecked Send
         for encoding in encodings {
             if let decoded = String(data: data, encoding: encoding) {
                 storage = decoded
+                lastDiskText = decoded
                 return
             }
         }
@@ -54,6 +73,7 @@ nonisolated final class MarkdownDocument: ReferenceFileDocument, @unchecked Send
     }
 
     func fileWrapper(snapshot: String, configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: Data(snapshot.utf8))
+        diskText = snapshot
+        return FileWrapper(regularFileWithContents: Data(snapshot.utf8))
     }
 }

@@ -83,7 +83,6 @@ struct DocumentWindowView: View {
             document: document,
             fileURL: fileURL,
             controller: controller,
-            isReadOnly: status?.isReadOnly ?? false,
             agent: status.map { AgentPresence(status: $0, steps: controller.planSteps, follows: followsClaude) },
             fontSize: fontSize,
             lineHeight: lineHeight,

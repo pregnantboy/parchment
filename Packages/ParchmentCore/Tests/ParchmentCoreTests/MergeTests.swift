@@ -142,4 +142,34 @@ struct MergeTests {
         #expect(result.conflicts.count == 1)
         #expect(result.conflicts.first?.theirs == "x\ny\nz\n")
     }
+
+    // MARK: Line changes
+
+    private func applySequentially(_ changes: [TextChange], to old: String, new: String) -> String {
+        var units = Array(old.utf16)
+        let newUnits = Array(new.utf16)
+        for change in changes {
+            units.replaceSubrange(change.oldRange.range, with: newUnits[change.newRange.range])
+        }
+        return String(decoding: units, as: UTF16.self)
+    }
+
+    @Test func lineChangesRebuildTheNewTextAndSpareTheMiddle() {
+        let old = "top\nmiddle\nbottom\n"
+        let new = "TOP line\nmiddle\nbottom!\n"
+        let changes = TextChange.lineChanges(from: MarkdownText(old), to: MarkdownText(new))
+        #expect(changes.count == 2)
+        #expect(changes[0] == TextChange(oldRange: .init(location: 0, length: 3), newRange: .init(location: 0, length: 8)))
+        // "bottom" ends at 22 in the new text; the "!" goes in there.
+        #expect(changes[1] == TextChange(oldRange: .init(location: 22, length: 0), newRange: .init(location: 22, length: 1)))
+        #expect(applySequentially(changes, to: old, new: new) == new)
+    }
+
+    @Test func lineChangesHandleInsertedAndDeletedLines() {
+        let old = "a\nb\nc\nd\n"
+        let new = "a\nnew\nb\nd\ne"
+        let changes = TextChange.lineChanges(from: MarkdownText(old), to: MarkdownText(new))
+        #expect(applySequentially(changes, to: old, new: new) == new)
+        #expect(TextChange.lineChanges(from: MarkdownText(old), to: MarkdownText(old)).isEmpty)
+    }
 }

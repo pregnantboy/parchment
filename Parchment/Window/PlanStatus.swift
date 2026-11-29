@@ -16,9 +16,6 @@ struct PlanStatus {
         progress = PlanProgress.make(steps: steps, todos: session.todos, lastEdit: lastEdit.map { ($0, owner) })
     }
 
-    /// The window stays read-only until the session ends.
-    var isReadOnly: Bool { session.status != .ended }
-
     var isWorking: Bool { session.status == .working }
 
     /// A working session that went quiet although nothing is running. During a long command

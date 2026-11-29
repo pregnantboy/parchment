@@ -32,9 +32,9 @@ public enum ThreeWayMerge {
         if ours == base { return Result(text: theirs, conflicts: []) }
 
         var ids: [ArraySlice<UInt16>: Int] = [:]
-        let baseLines = Lines(base, ids: &ids)
-        let ourLines = Lines(ours, ids: &ids)
-        let theirLines = Lines(theirs, ids: &ids)
+        let baseLines = LineTable(base, ids: &ids)
+        let ourLines = LineTable(ours, ids: &ids)
+        let theirLines = LineTable(theirs, ids: &ids)
 
         let ourHunks = SequenceDiff.hunks(baseLines.ids, ourLines.ids).map { Change(hunk: $0, side: .ours) }
         let theirHunks = SequenceDiff.hunks(baseLines.ids, theirLines.ids).map { Change(hunk: $0, side: .theirs) }
@@ -116,50 +116,5 @@ public enum ThreeWayMerge {
         var hunk: SequenceDiff.Hunk
         var side: Side
         var delta: Int { hunk.b.count - hunk.a.count }
-    }
-
-    /// A text split into lines, each keeping its line break, so CRLF and a missing final newline survive.
-    private struct Lines {
-        let text: MarkdownText
-        var starts: [Int] = []
-        var ids: [Int] = []
-
-        init(_ text: MarkdownText, ids table: inout [ArraySlice<UInt16>: Int]) {
-            self.text = text
-            let units = text.units
-            var start = 0
-            var position = 0
-            while position < units.count {
-                if units[position] == Unit.newline {
-                    add(start..<(position + 1), table: &table)
-                    start = position + 1
-                }
-                position += 1
-            }
-            if start < units.count {
-                add(start..<units.count, table: &table)
-            }
-            starts.append(units.count)
-        }
-
-        private mutating func add(_ range: Range<Int>, table: inout [ArraySlice<UInt16>: Int]) {
-            let line = text.units[range]
-            let id: Int
-            if let existing = table[line] {
-                id = existing
-            } else {
-                id = table.count
-                table[line] = id
-            }
-            starts.append(range.lowerBound)
-            ids.append(id)
-        }
-
-        var count: Int { ids.count }
-
-        func units(_ lines: Range<Int>) -> ArraySlice<UInt16> {
-            guard !lines.isEmpty else { return [] }
-            return text.units[starts[lines.lowerBound]..<starts[lines.upperBound]]
-        }
     }
 }
