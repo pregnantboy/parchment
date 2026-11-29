@@ -1,15 +1,21 @@
 # Parchment beyond Claude Docs
 
-**Status:** Not started
+**Status:** Phase 1 done
 **Created:** 2026-11-29
 **Last updated:** 2026-11-29
 
 ## Resume from here
 
-Nothing is built yet. Start with Phase 1: add `ThreeWayMerge`, `TextAnchor` and the sidecar model to
-`Packages/ParchmentCore` with tests, then run `swift test --package-path Packages/ParchmentCore`. Phases 1, 6 (core
-part) and the pure logic of every other phase build and test on Linux; anything in `Parchment/` only compiles on
-the macOS CI runner (`.github/workflows/build.yml`), so push and check the "Build" run after each app phase.
+Phase 1 is done: `SequenceDiff` (Myers line diff), `ThreeWayMerge`, `TextAnchor`, `AnchorTracker`,
+`DocumentAnnotations` (with `CommentThread`, `Suggestion`, `Placeholder`) and `QuotedEdit` are in
+`Packages/ParchmentCore/Sources/ParchmentCore/`, tested in `MergeTests.swift`, `AnchorTests.swift` and
+`AnnotationsTests.swift`. `swift test --package-path Packages/ParchmentCore` passes on Linux (158 tests). Nothing in
+the app uses them yet.
+
+Next: Phase 2, editing while Claude writes. Start in `Parchment/Editor/EditorCoordinator.swift`
+(`fileDidChangeOnDisk`, which today skips documents with unsaved edits) and the `isAgentReadOnly` lock in
+`Parchment/Editor/ParchmentTextView.swift`. App code only compiles on the macOS CI runner
+(`.github/workflows/build.yml`), so push and check the "Build" run.
 
 ## Context
 
@@ -131,6 +137,8 @@ The owner uses Parchment personally now and wants to sell it. Requirements from 
 Core package (builds and tests on Linux):
 - `Packages/ParchmentCore/Package.swift` (modify) - add target `ParchmentBridge` (MCP message types shared by app
   and helper), add `swift-sdk` dependency for the helper, add `ParchmentBridgeTests`.
+- `Packages/ParchmentCore/Sources/ParchmentCore/SequenceDiff.swift` (create) - Myers diff over any equatable
+  sequence, with an edit limit past which the middle is one hunk.
 - `Packages/ParchmentCore/Sources/ParchmentCore/ThreeWayMerge.swift` (create) - line-based diff3: merged text,
   list of conflict hunks (ours, theirs, base ranges).
 - `Packages/ParchmentCore/Sources/ParchmentCore/TextAnchor.swift` (create) - quote + prefix + suffix + offset
@@ -158,9 +166,8 @@ Core package (builds and tests on Linux):
   use Parchment's MCP tools for files open in Parchment; check comments to Claude after each change.
 - `Packages/ParchmentCore/Sources/ParchmentAgent/AgentSession.swift` (modify) - sessions that come from MCP
   (Claude Desktop) as well as hooks; record a snapshot id per timeline step.
-- `Packages/ParchmentCore/Tests/ParchmentCoreTests/ThreeWayMergeTests.swift`, `TextAnchorTests.swift`,
-  `AnchorTrackerTests.swift`, `AnnotationsTests.swift`, `QuotedEditTests.swift`, `RevealScheduleTests.swift`,
-  `RichBlockTests.swift` (create) - unit tests.
+- `Packages/ParchmentCore/Tests/ParchmentCoreTests/MergeTests.swift`, `AnchorTests.swift`, `AnnotationsTests.swift`
+  (created in Phase 1), `RevealScheduleTests.swift`, `RichBlockTests.swift` (create) - unit tests.
 - `Packages/ParchmentCore/Tests/ParchmentBridgeTests/BridgeMessageTests.swift` (create) - round-trip encoding.
 
 MCP helper:
@@ -211,12 +218,12 @@ App:
 
 ### Phase 1: Core models (merge, anchors, sidecar)
 
-- [ ] `ThreeWayMerge` with tests: clean merge, both sides same change, overlapping conflict, insert at same
+- [x] `ThreeWayMerge` with tests: clean merge, both sides same change, overlapping conflict, insert at same
       point, deletes vs edits, CRLF and trailing newline.
-- [ ] `TextAnchor` and `AnchorTracker` with tests: re-find after edits before, inside and after the quote;
+- [x] `TextAnchor` and `AnchorTracker` with tests: re-find after edits before, inside and after the quote;
       repeated quotes resolved by offset hint; detached when deleted.
-- [ ] `Annotations` model, JSON round trip, unknown future `version` refused cleanly.
-- [ ] `QuotedEdit` with tests: replace, insert before or after, `nth`, not found, ambiguous.
+- [x] `Annotations` model, JSON round trip, unknown future `version` refused cleanly.
+- [x] `QuotedEdit` with tests: replace, insert before or after, `nth`, not found, ambiguous.
 
 Files: `Packages/ParchmentCore/Sources/ParchmentCore/{ThreeWayMerge,TextAnchor,AnchorTracker,Annotations,QuotedEdit}.swift`, matching tests
 Verify: `swift test --package-path Packages/ParchmentCore` passes on Linux and on the CI macOS runner.
