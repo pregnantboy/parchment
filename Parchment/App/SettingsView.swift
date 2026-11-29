@@ -6,6 +6,7 @@ struct SettingsView: View {
     @AppStorage(PreferenceKey.lineHeight) private var lineHeight = EditorMetrics.defaultLineHeight
     @AppStorage(PreferenceKey.inkEffect) private var inkEffect = true
     @AppStorage(PreferenceKey.ornaments) private var ornaments = true
+    @AppStorage(PreferenceKey.claudeEditsAsSuggestions) private var claudeEditsAsSuggestions = false
 
     var body: some View {
         Form {
@@ -48,6 +49,15 @@ struct SettingsView: View {
             Section("Claude Code") {
                 ClaudeConnectionRow()
             }
+            Section("Claude Desktop") {
+                DesktopConnectionRow()
+            }
+            Section("Claude\u{2019}s edits") {
+                Toggle(isOn: $claudeEditsAsSuggestions) {
+                    Text("Review Claude\u{2019}s edits before they go in")
+                    Text("Edits Claude makes through Parchment arrive as suggestions to accept or reject, instead of typing straight into the document.")
+                }
+            }
         }
         .formStyle(.grouped)
         .frame(width: 460)
@@ -72,8 +82,30 @@ private struct ClaudeConnectionRow: View {
         } label: {
             Text(isConnected ? (needsUpdate ? "Connected, update available" : "Connected") : "Not connected")
             Text(needsUpdate
-                ? "Update the hook so Parchment can show what Claude says, what it asks permission for, and why it stopped."
-                : "Lets Parchment follow the plans Claude Code writes and show what it is doing.")
+                ? "Update so Claude Code can edit open documents while you type and answer your comments."
+                : "Lets Parchment follow the plans Claude Code writes, and lets Claude edit open documents and answer your comments.")
+        }
+    }
+}
+
+/// Whether Parchment's tools are in Claude Desktop, with a button to connect or disconnect.
+private struct DesktopConnectionRow: View {
+    var body: some View {
+        let monitor = AgentMonitor.shared
+        LabeledContent {
+            if monitor.isDesktopConnected {
+                if monitor.desktopNeedsUpdate {
+                    Button("Update…") { ClaudeConnection.confirmConnectDesktop(isUpdate: true) }
+                }
+                Button("Disconnect…") { ClaudeConnection.confirmDisconnectDesktop() }
+            } else {
+                Button("Connect…") { ClaudeConnection.confirmConnectDesktop() }
+            }
+        } label: {
+            Text(monitor.isDesktopConnected ? (monitor.desktopNeedsUpdate ? "Connected, Parchment moved" : "Connected") : "Not connected")
+            Text(monitor.desktopNeedsUpdate
+                ? "Parchment is in a different place than when you connected. Update so Claude Desktop finds it."
+                : "Lets Claude in the Claude Desktop app write in your documents and answer your comments.")
         }
     }
 }
