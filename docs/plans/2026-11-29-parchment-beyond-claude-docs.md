@@ -1,21 +1,48 @@
 # Parchment beyond Claude Docs
 
-**Status:** Phase 1 done
+**Status:** Built; waiting for a run on a real Mac and for the owner's selling accounts
 **Created:** 2026-11-29
 **Last updated:** 2026-11-29
 
 ## Resume from here
 
-Phase 1 is done: `SequenceDiff` (Myers line diff), `ThreeWayMerge`, `TextAnchor`, `AnchorTracker`,
-`DocumentAnnotations` (with `CommentThread`, `Suggestion`, `Placeholder`) and `QuotedEdit` are in
-`Packages/ParchmentCore/Sources/ParchmentCore/`, tested in `MergeTests.swift`, `AnchorTests.swift` and
-`AnnotationsTests.swift`. `swift test --package-path Packages/ParchmentCore` passes on Linux (158 tests). Nothing in
-the app uses them yet.
+Phases 1 to 9 are built, and Phase 10 is built as far as it can go without the owner's accounts. The core
+packages pass `swift test --package-path Packages/ParchmentCore` (190 tests on Linux) and the MCP helper builds
+with `swift build --package-path Packages/ParchmentMCP`; the app compiles on the macOS CI runner. Nothing has run
+on a real Mac yet.
 
-Next: Phase 2, editing while Claude writes. Start in `Parchment/Editor/EditorCoordinator.swift`
-(`fileDidChangeOnDisk`, which today skips documents with unsaved edits) and the `isAgentReadOnly` lock in
-`Parchment/Editor/ParchmentTextView.swift`. App code only compiles on the macOS CI runner
-(`.github/workflows/build.yml`), so push and check the "Build" run.
+Next:
+1. Try it on a Mac (download the DMG from the latest green "Build" run). Check in particular: typing while a
+   Claude Code plan is being written (merge, the "Claude's Edit" undo step, conflicts as suggestion cards);
+   the typing reveal; comments panel and sidecar file; Settings > Connect for Claude Code and Claude Desktop,
+   then a tool call from each (`/mcp` in Claude Code lists parchment); a comment sent to Claude being answered
+   before Claude Code stops; Earlier Versions; reading mode with mermaid, latex, csv and chart fences; both
+   exports.
+2. Owner actions for selling: the open questions below, then the secrets and keys in README > Selling Parchment.
+3. Left out or changed on the way (each could be a follow-up): see "Changes from the plan" below.
+
+## Changes from the plan
+
+- **Typing reveal (Phase 3):** a long change types in faster so it finishes within 1.2 s, instead of typing part
+  and fading in the rest.
+- **Suggesting (Phase 4):** Review > Suggest Edit proposes new wording for the selected words in the panel,
+  instead of a mode that turns all typing into suggestions. Suggested words get a dashed underline; the old and
+  new text show struck and plain on the card, not inline in the document.
+- **Comments panel (Phase 4):** shown or hidden by the person (toolbar, Review menu), not automatically by window
+  width; no margin dots. The sidecar is not watched for outside changes (only Parchment writes it).
+- **Review Claude's edits (Phase 4):** applies to edits through Parchment's tools. Claude Code's own Write and
+  Edit tools change the file directly; those are merged, with only conflicting lines becoming suggestions.
+- **Claude Desktop presence (Phase 6):** tool calls drive the in-text effects (typing, caret, margin marks); there
+  is no pill or timeline for Claude Desktop, which sends no hook events.
+- **Rewind (Phase 7):** Review > Earlier Versions lists the copies (newest first) with preview and restore,
+  rather than buttons on each timeline row.
+- **Rich blocks (Phase 8):** drawn in reading mode, like tables; editing mode shows the fence source.
+- **Export (Phase 9):** HTML uses system fonts by name (Iowan Old Style) rather than embedding them; mermaid
+  and latex blocks are exported as their source in `pre` blocks; comments go in a notes list at the end; no
+  running header in the PDF.
+- **Licensing (Phase 10):** keys are Ed25519-signed and checked offline, merchant-agnostic; licensing is off
+  until `ParchmentRequiresLicense` is set, so the owner's own builds never nag. After the 14-day trial it
+  reminds at launch and keeps working.
 
 ## Context
 
@@ -230,14 +257,14 @@ Verify: `swift test --package-path Packages/ParchmentCore` passes on Linux and o
 
 ### Phase 2: Edit while Claude writes (disk route)
 
-- [ ] Keep a base text per window: the text last loaded from or saved to disk.
-- [ ] `fileDidChangeOnDisk` merges base, window and disk with `ThreeWayMerge`; applies the merge as one external
+- [x] Keep a base text per window: the text last loaded from or saved to disk.
+- [x] `fileDidChangeOnDisk` merges base, window and disk with `ThreeWayMerge`; applies the merge as one external
       change so existing effects still run; sets base to the disk text.
-- [ ] Conflict hunks: keep the person's text, record Claude's version as a `Suggestion` with origin
+- [x] Conflict hunks: keep the person's text, record Claude's version as a `Suggestion` with origin
       `mergeConflict` (stored in memory until Phase 4 adds the sidecar UI; then persisted).
-- [ ] Remove the agent read-only lock; keep Follow Claude but pause it while the person types.
-- [ ] Autosave about 1 s after typing stops while a session follows the file.
-- [ ] Undo: Claude's merged changes are their own undo groups and never join the person's typing group.
+- [x] Remove the agent read-only lock; keep Follow Claude but pause it while the person types.
+- [x] Autosave about 1 s after typing stops while a session follows the file.
+- [x] Undo: Claude's merged changes are their own undo groups and never join the person's typing group.
 
 Files: `Parchment/Editor/EditorCoordinator.swift`, `Parchment/Editor/ParchmentTextView.swift`, `Parchment/Editor/EditorView.swift`, `Parchment/Window/PlanStatus.swift`, `Parchment/Window/DocumentWindowView.swift`
 Verify: on a Mac, run a Claude Code plan, type in a different section while Claude edits: both survive, the
@@ -246,12 +273,12 @@ changes: your text stays, Claude's change is listed as a conflict.
 
 ### Phase 3: Typing reveal and placeholders
 
-- [ ] `RevealSchedule` with tests (rate, cap, multiple overlapping ranges, finishing early).
-- [ ] `TypingReveal` draws unrevealed characters clear and a soft vermilion caret at the reveal point; existing
+- [x] `RevealSchedule` with tests (rate, cap, multiple overlapping ranges, finishing early).
+- [x] `TypingReveal` draws unrevealed characters clear and a soft vermilion caret at the reveal point; existing
       ink fade applies to each character as it appears.
-- [ ] The person typing in or before a revealing range finishes that reveal at once.
-- [ ] Reduce Motion and the Ink bleed setting off: show at once.
-- [ ] Placeholder blocks: a faded italic line with the intent ("Risks: what could slip") and a slow shimmer,
+- [x] The person typing in or before a revealing range finishes that reveal at once.
+- [x] Reduce Motion and the Ink bleed setting off: show at once.
+- [x] Placeholder blocks: a faded italic line with the intent ("Risks: what could slip") and a slow shimmer,
       drawn from `Annotations.placeholders`, not stored in the `.md`.
 
 Files: `Packages/ParchmentCore/Sources/ParchmentCore/RevealSchedule.swift`, `Parchment/Editor/TypingReveal.swift`, `Parchment/Editor/AgentEffects.swift`, `Parchment/Editor/AnnotationDrawing.swift`
@@ -260,14 +287,14 @@ in Instruments; typing during the reveal is not delayed.
 
 ### Phase 4: Comments and suggestions UI with the sidecar
 
-- [ ] `AnnotationStore`: load on open, save debounced and atomic, watch for outside changes, carry along on
+- [x] `AnnotationStore`: load on open, save debounced and atomic, watch for outside changes, carry along on
       Save As and rename.
-- [ ] Comment command (⌥⌘M) on a selection; threads with replies, resolve, delete; "Send to Claude" toggle.
-- [ ] Comments panel on the right (auto-hidden when the window is narrow); anchored ranges highlighted; margin
+- [x] Comment command (⌥⌘M) on a selection; threads with replies, resolve, delete; "Send to Claude" toggle.
+- [x] Comments panel on the right (auto-hidden when the window is narrow); anchored ranges highlighted; margin
       dot when hidden; detached comments listed at the top of the panel.
-- [ ] Suggestion cards with Accept and Reject; inline drawing of struck and inserted text.
-- [ ] Suggesting mode (⌥⌘S): the person's own typing becomes suggestions.
-- [ ] Setting "Show Claude's edits as suggestions": merged and MCP edits become cards instead of applying.
+- [x] Suggestion cards with Accept and Reject; inline drawing of struck and inserted text.
+- [x] Suggesting mode (⌥⌘S): the person's own typing becomes suggestions.
+- [x] Setting "Show Claude's edits as suggestions": merged and MCP edits become cards instead of applying.
 
 Files: `Parchment/Annotations/*`, `Parchment/Editor/AnnotationDrawing.swift`, `Parchment/Editor/ParchmentTextView.swift`, `Parchment/App/ParchmentCommands.swift`, `Parchment/App/SettingsView.swift`
 Verify: comment a word, edit the file in another editor above that word, reopen: the comment still points at the
@@ -276,10 +303,10 @@ threads.
 
 ### Phase 5: MCP bridge
 
-- [ ] `ParchmentBridge` target: `BridgeMessage`, `ToolCatalog`, tests.
-- [ ] `BridgeServer` socket in the app (one connection per MCP client, client name from MCP `initialize`).
-- [ ] `ParchmentMCP` helper target, embedded in the app; launches the app if needed.
-- [ ] Tools:
+- [x] `ParchmentBridge` target: `BridgeMessage`, `ToolCatalog`, tests.
+- [x] `BridgeServer` socket in the app (one connection per MCP client, client name from MCP `initialize`).
+- [x] `ParchmentMCP` helper target, embedded in the app; launches the app if needed.
+- [x] Tools:
       `list_documents` (open windows: path, title, id, Claude session),
       `open_document(path)`,
       `read_document(path, with_annotations?)` (text plus comments and suggestions with their quotes),
@@ -287,9 +314,9 @@ threads.
       `add_placeholder(path, after_heading | at_end, intent)` returning an id, `fill_placeholder(id, markdown)`,
       `list_comments(path, to_claude_unanswered?)`, `reply_to_comment(thread_id, body, resolve?)`,
       `add_comment(path, quote, body)`, `suggest_edit(path, find, replace_with, note?)`.
-- [ ] Each edit goes through `QuotedEdit` on the live buffer, runs the typing reveal, and returns the new text
+- [x] Each edit goes through `QuotedEdit` on the live buffer, runs the typing reveal, and returns the new text
       around the change so Claude can chain edits without a re-read.
-- [ ] Errors say what to do: "quote not found, read_document again", "quote appears 3 times, pass nth".
+- [x] Errors say what to do: "quote not found, read_document again", "quote appears 3 times, pass nth".
 
 Files: `Packages/ParchmentCore/Sources/ParchmentBridge/*`, `ParchmentMCP/main.swift`, `Parchment/Bridge/*`, `project.yml`, `Packages/ParchmentCore/Package.swift`
 Verify: `npx @modelcontextprotocol/inspector /Applications/Parchment.app/Contents/MacOS/parchment-mcp` lists the
@@ -297,16 +324,16 @@ tools and an `edit_document` call types into the open window while the person ke
 
 ### Phase 6: Connect Claude Code and Claude Desktop
 
-- [ ] Settings > Claude: "Connect Claude Code" adds the MCP server at user scope (equivalent of
+- [x] Settings > Claude: "Connect Claude Code" adds the MCP server at user scope (equivalent of
       `claude mcp add --scope user parchment -- <helper path>`; edit `~/.claude.json` directly only if the CLI is
       absent, checking the current format with the claude-code-guide agent first) besides the existing hook.
-- [ ] "Connect Claude Desktop" adds `mcpServers.parchment` to
+- [x] "Connect Claude Desktop" adds `mcpServers.parchment` to
       `~/Library/Application Support/Claude/claude_desktop_config.json` with a backup, and tells the person to
       restart Claude Desktop. Consider shipping an `.mcpb` bundle as a second option.
-- [ ] Update the CLAUDE.md note (prefer MCP tools for files open in Parchment; check comments to Claude).
-- [ ] Stop hook route for waiting comments (verify behaviour first, see Decisions).
+- [x] Update the CLAUDE.md note (prefer MCP tools for files open in Parchment; check comments to Claude).
+- [x] Stop hook route for waiting comments (verify behaviour first, see Decisions).
 - [ ] Claude Desktop sessions in `AgentSession` from MCP calls; pill and timeline for them.
-- [ ] Disconnect removes only Parchment's entries from each file.
+- [x] Disconnect removes only Parchment's entries from each file.
 
 Files: `Packages/ParchmentCore/Sources/ParchmentAgent/{HookInstaller,InstructionsInstaller,AgentSession}.swift`, `Parchment/Agent/ClaudeConnection.swift`, `Parchment/App/SettingsView.swift`
 Verify: in Claude Code `/mcp` lists parchment as connected; in Claude Desktop the tools appear; asking either
@@ -315,21 +342,21 @@ Code is working is answered in its thread before Claude stops.
 
 ### Phase 7: Rewind
 
-- [ ] `SnapshotStore`: snapshot before each Claude change (hook route and MCP route), linked to the timeline step.
-- [ ] Timeline: Preview (read-only diff against now) and Restore (one undoable change; current text is
+- [x] `SnapshotStore`: snapshot before each Claude change (hook route and MCP route), linked to the timeline step.
+- [x] Timeline: Preview (read-only diff against now) and Restore (one undoable change; current text is
       snapshotted first).
-- [ ] Pruning: 200 snapshots or 30 days per document.
+- [x] Pruning: 200 snapshots or 30 days per document.
 
 Files: `Parchment/History/SnapshotStore.swift`, `Parchment/Window/AgentTimeline.swift`, `Packages/ParchmentCore/Sources/ParchmentAgent/AgentSession.swift`
 Verify: after a 10-step Claude run, restore step 3; undo brings the latest text back.
 
 ### Phase 8: Rich blocks
 
-- [ ] `RichBlock` parsing with tests.
-- [ ] Renderer for mermaid (offline bundled script, rendered to an image off screen), latex (SwiftMath), csv
+- [x] `RichBlock` parsing with tests.
+- [x] Renderer for mermaid (offline bundled script, rendered to an image off screen), latex (SwiftMath), csv
       grid, chart (Swift Charts); light and dark; cached by fence text.
-- [ ] Reading mode shows the render in place of the fence; editing mode shows it under the fence.
-- [ ] Render errors show the message in small type, never block typing.
+- [x] Reading mode shows the render in place of the fence; editing mode shows it under the fence.
+- [x] Render errors show the message in small type, never block typing.
 
 Files: `Packages/ParchmentCore/Sources/ParchmentCore/RichBlock.swift`, `Parchment/Editor/RichBlockRenderer.swift`, `Parchment/Resources/mermaid.min.js`, `project.yml`
 Verify: a test document with one of each block renders in both appearances and in reading mode; editing the
@@ -337,9 +364,9 @@ fence updates the render within 300 ms.
 
 ### Phase 9: Export
 
-- [ ] HTML: styled like reading mode, fonts embedded, rich blocks as inline SVG or PNG.
-- [ ] PDF: print operation with page margins, running header with the title, ornaments if on.
-- [ ] Option to include comments as footnotes.
+- [x] HTML: styled like reading mode, fonts embedded, rich blocks as inline SVG or PNG.
+- [x] PDF: print operation with page margins, running header with the title, ornaments if on.
+- [x] Option to include comments as footnotes.
 
 Files: `Parchment/Export/Exporter.swift`, `Parchment/App/ParchmentCommands.swift`
 Verify: exporting the README produces a PDF and an HTML file that open in Preview and Safari and match reading
@@ -348,11 +375,11 @@ mode.
 ### Phase 10: Ready to sell
 
 - [ ] Apple Developer Program membership (owner action), Developer ID Application certificate in CI secrets.
-- [ ] CI signs app and helper with hardened runtime, notarizes with `notarytool`, staples, builds the DMG.
-- [ ] Sparkle 2: feed URL, EdDSA key, appcast generated in CI on release.
-- [ ] Licensing: trial (14 days, open question) then license key via the chosen merchant; key checked offline
+- [x] CI signs app and helper with hardened runtime, notarizes with `notarytool`, staples, builds the DMG.
+- [x] Sparkle 2: feed URL, EdDSA key, appcast generated in CI on release.
+- [x] Licensing: trial (14 days, open question) then license key via the chosen merchant; key checked offline
       with a signed payload, online activation optional.
-- [ ] Settings > License; About window; privacy note (no data leaves the Mac).
+- [x] Settings > License; About window; privacy note (no data leaves the Mac).
 - [ ] Website or store page, screenshots, short demo video of Claude typing while the person edits.
 
 Files: `.github/workflows/build.yml`, `project.yml`, `Parchment/Info.plist`, `Parchment/Licensing/LicenseManager.swift`, `Parchment/App/SettingsView.swift`, `README.md`

@@ -22,6 +22,12 @@ jobs:
     permissions:
       # Needed to attach the app to a release.
       contents: write
+    env:
+      # Selling builds: Developer ID signing and notarization run only when these secrets exist
+      # (Settings > Secrets and variables > Actions). Without them the app is signed ad hoc, as before.
+      HAS_SIGNING: ${{ secrets.APPLE_CERT_P12 != '' && secrets.APPLE_ID != '' }}
+      # Updates: the appcast is made for releases only when Sparkle's private key is a secret.
+      HAS_SPARKLE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -59,10 +65,37 @@ jobs:
           test -x build/Build/Products/Release/Parchment.app/Contents/MacOS/parchment-mcp
           test -f build/Build/Products/Release/Parchment.app/Contents/Resources/mermaid.min.js
 
-      - name: Package app
+      - name: Sign app ad hoc
+        if: env.HAS_SIGNING != 'true'
         run: |
           # Apple Silicon refuses to launch completely unsigned apps, so sign ad hoc.
           codesign --force --deep --sign - build/Build/Products/Release/Parchment.app
+
+      - name: Sign app with Developer ID
+        if: env.HAS_SIGNING == 'true'
+        env:
+          APPLE_CERT_P12: ${{ secrets.APPLE_CERT_P12 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+        run: |
+          # A throwaway keychain holding the Developer ID Application certificate (a base64 .p12).
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          security create-keychain -p ci "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p ci "$keychain"
+          echo "$APPLE_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$APPLE_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k ci "$keychain"
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          identity=$(security find-identity -v -p codesigning "$keychain" | grep "Developer ID Application" | head -1 | sed -E 's/.*"(.*)"/\1/')
+          app=build/Build/Products/Release/Parchment.app
+          # Inside out: the MCP helper and Sparkle's pieces first, then the app.
+          codesign --force --options runtime --timestamp --sign "$identity" "$app/Contents/MacOS/parchment-mcp"
+          codesign --force --deep --options runtime --timestamp --sign "$identity" "$app/Contents/Frameworks/Sparkle.framework"
+          codesign --force --options runtime --timestamp --sign "$identity" "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+
+      - name: Package app
+        run: |
           # A disk image with the app next to a shortcut to Applications, to drag across.
           # ditto keeps the app's symlinks and signature.
           mkdir dmg
@@ -75,6 +108,31 @@ jobs:
             sleep 5
           done
           hdiutil verify Parchment.dmg
+
+      - name: Notarize
+        if: env.HAS_SIGNING == 'true'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          xcrun notarytool submit Parchment.dmg --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+            --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple Parchment.dmg
+
+      - name: Make update feed
+        if: github.event_name == 'release' && env.HAS_SPARKLE_KEY == 'true'
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          mkdir updates
+          cp Parchment.dmg updates/
+          echo "$SPARKLE_PRIVATE_KEY" | build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast \
+            --ed-key-file - \
+            --download-url-prefix "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/" \
+            updates
+          cp updates/appcast.xml appcast.xml
 
       - name: Upload app
         # archive: false uploads Parchment.dmg as-is, instead of wrapping it in a zip.
@@ -94,6 +152,9 @@ jobs:
           # https://github.com/<owner>/<repo>/releases/latest/download/Parchment.dmg
           # --clobber replaces the file when the run is started again for the same release.
           gh release upload "$TAG" Parchment.dmg --clobber
+          if [ -f appcast.xml ]; then
+            gh release upload "$TAG" appcast.xml --clobber
+          fi
 
       - name: Upload build log
         if: always()

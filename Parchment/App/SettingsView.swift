@@ -52,6 +52,7 @@ struct SettingsView: View {
             Section("Claude Desktop") {
                 DesktopConnectionRow()
             }
+            LicenseSection()
             Section("Claude\u{2019}s edits") {
                 Toggle(isOn: $claudeEditsAsSuggestions) {
                     Text("Review Claude\u{2019}s edits before they go in")

@@ -20,6 +20,9 @@ packages:
   SwiftMath:
     url: https://github.com/mgriebling/SwiftMath
     from: 1.7.0
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: 2.10.0
 targets:
   # The command Claude Code and Claude Desktop start to use Parchment's tools (MCP over stdio).
   # Built into Parchment.app/Contents/MacOS/parchment-mcp.
@@ -73,6 +76,7 @@ targets:
           destination: executables
       - package: MarkdownUI
       - package: SwiftMath
+      - package: Sparkle
     info:
       path: Parchment/Info.plist
       properties:
@@ -83,6 +87,15 @@ targets:
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
         LSApplicationCategoryType: public.app-category.productivity
         NSHumanReadableCopyright: Copyright © 2026 Parchment. All rights reserved.
+        # Updates (Sparkle): the appcast CI attaches to each release, and the public EdDSA key from
+        # Sparkle's generate_keys. Updates stay off while the key is empty.
+        SUFeedURL: https://github.com/pregnantboy/parchment/releases/latest/download/appcast.xml
+        SUPublicEDKey: ""
+        # Selling: set the public key from scripts/license-tool.swift keygen and the store page, then
+        # turn on ParchmentRequiresLicense. Off, nothing asks for a license.
+        ParchmentRequiresLicense: false
+        ParchmentLicensePublicKey: ""
+        ParchmentStoreURL: ""
         CFBundleDocumentTypes:
           - CFBundleTypeName: Markdown Document
             CFBundleTypeRole: Editor

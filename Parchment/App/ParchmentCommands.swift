@@ -69,6 +69,11 @@ struct ParchmentCommands: Commands {
             .disabled(editor == nil || editor?.isReading == true)
         }
 
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates\u{2026}") { Updater.shared.checkForUpdates() }
+                .disabled(!Updater.shared.isConfigured)
+        }
+
         CommandGroup(after: .importExport) {
             Button("Export as HTML\u{2026}") {
                 if let editor { Exporter.export(editor, as: .html) }
