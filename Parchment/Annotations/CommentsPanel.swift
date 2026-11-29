@@ -13,7 +13,7 @@ struct CommentsPanel: View {
     var body: some View {
         let store = controller.annotations
         // Read so the order follows the text as it moves.
-        _ = store.rangesRevision
+        let _ = store.rangesRevision
         let annotations = store.annotations
         let open = annotations.threads.filter { !$0.isResolved }
         let resolved = annotations.threads.filter(\.isResolved)
