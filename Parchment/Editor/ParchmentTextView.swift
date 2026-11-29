@@ -197,7 +197,7 @@ final class ParchmentTextView: NSTextView {
     /// With it, the changes form one undo step named "Claude's Edit" that sits after the user's own
     /// typing, so the user's history stays intact; used when merging into unsaved edits.
     @discardableResult
-    func applyExternalText(_ string: String, registersUndo: Bool = false) -> [TextChange] {
+    func applyExternalText(_ string: String, registersUndo: Bool = false, actionName: String? = nil) -> [TextChange] {
         guard let storage = textStorage, !hasMarkedText() else { return [] }
         let new = MarkdownText(string)
         let changes = TextChange.lineChanges(from: currentMarkdownText(), to: new)
@@ -223,7 +223,7 @@ final class ParchmentTextView: NSTextView {
                 }
                 selection = Self.map(selection, through: change)
             }
-            undoManager?.setActionName(String(localized: "Claude\u{2019}s Edit"))
+            undoManager?.setActionName(actionName ?? String(localized: "Claude\u{2019}s Edit"))
             undoManager?.endUndoGrouping()
             breakUndoCoalescing()
             isEditable = wasEditable

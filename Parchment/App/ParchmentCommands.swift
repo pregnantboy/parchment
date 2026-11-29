@@ -69,6 +69,18 @@ struct ParchmentCommands: Commands {
             .disabled(editor == nil || editor?.isReading == true)
         }
 
+        CommandGroup(after: .importExport) {
+            Button("Export as HTML\u{2026}") {
+                if let editor { Exporter.export(editor, as: .html) }
+            }
+            .disabled(editor == nil)
+            Button("Export as PDF\u{2026}") {
+                if let editor { Exporter.export(editor, as: .pdf) }
+            }
+            .keyboardShortcut("e", modifiers: [.command, .shift])
+            .disabled(editor == nil)
+        }
+
         CommandMenu("Review") {
             Button("Add Comment") { editor?.beginDraft(.comment) }
                 .keyboardShortcut("m", modifiers: [.command, .option])
@@ -80,6 +92,10 @@ struct ParchmentCommands: Commands {
             Toggle("Show Comments", isOn: $showsComments)
                 .keyboardShortcut("c", modifiers: [.command, .option, .shift])
             Button("Copy Prompt for Claude") { editor?.copyPromptForClaude() }
+                .disabled(editor == nil)
+            Divider()
+            Button("Earlier Versions\u{2026}") { editor?.isShowingHistory = true }
+                .keyboardShortcut("y", modifiers: [.command, .option])
                 .disabled(editor == nil)
         }
 

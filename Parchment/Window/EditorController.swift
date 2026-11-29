@@ -30,6 +30,10 @@ final class EditorController {
 
     /// Comments, suggestions and placeholders, kept in a hidden file beside the document.
     let annotations = AnnotationStore()
+    /// Copies of the document from before each of Claude's changes.
+    let history = SnapshotStore()
+    /// The history sheet.
+    var isShowingHistory = false
     /// The comment or suggestion picked in the panel, highlighted in the text.
     var selectedAnnotationID: String? {
         didSet { annotations.onDisplayChange?() }
@@ -43,7 +47,10 @@ final class EditorController {
     private(set) var lastExternalEdit: Int?
     /// The window's file, set by the window.
     var fileURL: URL? {
-        didSet { DocumentRegistry.shared.register(self) }
+        didSet {
+            DocumentRegistry.shared.register(self)
+            history.setFileURL(fileURL)
+        }
     }
     /// Who last edited through Parchment's tools, and when; cleared after a quiet spell. Drives the
     /// in-text effects for Claude Desktop, which has no hook events.
@@ -301,6 +308,17 @@ final class EditorController {
         }
     }
 
+    private func recordBeforeClaude(_ author: AnnotationAuthor) {
+        history.record(textView?.string ?? "", label: author == .claudeDesktop ? "Claude\u{2019}s edit" : "Claude Code\u{2019}s edit")
+    }
+
+    /// Puts an earlier version back as one undoable change, keeping a copy of the current text first.
+    func restore(_ text: String) {
+        guard let textView else { return }
+        history.record(textView.string, label: "restoring an earlier version")
+        textView.applyExternalText(text, registersUndo: true, actionName: "Restore Version")
+    }
+
     /// Where `quote` is in the text, for tools that name their place by quoting it.
     func find(_ quote: String, nth: Int?) throws -> MarkdownRange {
         switch QuotedEdit(find: quote, nth: nth, action: .insertBefore("")).change(in: currentText) {
@@ -339,6 +357,7 @@ final class EditorController {
             throw ToolFailure(failure.description)
         case .success(let result):
             noteClaudeActivity(author)
+            recordBeforeClaude(author)
             textView.applyExternalText(String(decoding: result.text.units, as: UTF16.self), registersUndo: true)
             return Self.summary(of: result.changes, in: result.text)
         }
@@ -387,6 +406,7 @@ final class EditorController {
         var newUnits = units
         newUnits.insert(contentsOf: Array(insertion.utf16), at: insertAt)
         noteClaudeActivity(author)
+        recordBeforeClaude(author)
         textView.applyExternalText(String(decoding: newUnits, as: UTF16.self), registersUndo: true)
         let id = annotations.addPlaceholder(at: location, in: currentText, intent: intent, author: author)
         return "Placeholder \(id) added. Fill it with fill_placeholder."
@@ -416,6 +436,7 @@ final class EditorController {
         }
         annotations.removePlaceholder(id)
         noteClaudeActivity(author)
+        recordBeforeClaude(author)
         textView.applyExternalText(String(decoding: units, as: UTF16.self), registersUndo: true)
         return "Placeholder filled."
     }

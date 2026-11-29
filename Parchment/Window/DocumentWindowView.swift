@@ -87,6 +87,9 @@ struct DocumentWindowView: View {
             }
         }
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .sheet(isPresented: $controller.isShowingHistory) {
+            HistorySheet(controller: controller)
+        }
         .focusedSceneValue(\.editorController, controller)
         .task(id: fileURL) {
             controller.fileURL = fileURL

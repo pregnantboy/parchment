@@ -17,6 +17,9 @@ packages:
   MCP:
     url: https://github.com/modelcontextprotocol/swift-sdk
     from: 0.12.0
+  SwiftMath:
+    url: https://github.com/mgriebling/SwiftMath
+    from: 1.7.0
 targets:
   # The command Claude Code and Claude Desktop start to use Parchment's tools (MCP over stdio).
   # Built into Parchment.app/Contents/MacOS/parchment-mcp.
@@ -52,6 +55,10 @@ targets:
       - path: Parchment
         excludes:
           - Info.plist
+          - Resources/Mermaid/**
+      # Mermaid's browser script, for drawing ```mermaid blocks. MIT licensed (LICENSE.txt).
+      - path: Parchment/Resources/Mermaid
+        buildPhase: resources
     dependencies:
       - package: ParchmentCore
         product: ParchmentCore
@@ -65,6 +72,7 @@ targets:
         copy:
           destination: executables
       - package: MarkdownUI
+      - package: SwiftMath
     info:
       path: Parchment/Info.plist
       properties:

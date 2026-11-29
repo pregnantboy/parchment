@@ -227,6 +227,9 @@ final class EditorCoordinator: NSObject, NSTextViewDelegate {
 
         let appDocument = NSDocumentController.shared.document(for: url)
         let ours = textView.string
+        if ours != disk {
+            controller.history.record(ours, label: controller.isFollowedByClaude ? "Claude Code\u{2019}s edit" : "a change on disk")
+        }
         if ours == disk {
             document.diskText = disk
         } else if appDocument?.isDocumentEdited != true || ours == base {

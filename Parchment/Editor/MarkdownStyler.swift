@@ -61,7 +61,16 @@ final class MarkdownStyler {
     init(metrics: EditorMetrics) {
         self.metrics = metrics
         self.gutter = metrics.gutter
+        // A Mermaid picture arrives after the first pass; put it in place when it does.
+        richBlockObserver = NotificationCenter.default.addObserver(forName: RichBlockRenderer.didRender, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.restyleRichBlocks()
+            }
+        }
     }
+
+    /// Holds the styler weakly, so it may outlive it harmlessly.
+    private var richBlockObserver: (any NSObjectProtocol)?
 
     // MARK: - Restyling
 
@@ -180,11 +189,16 @@ final class MarkdownStyler {
         guard !indices.isEmpty else { return }
         var all = IndexSet()
         var tables: [Range<Int>] = []
+        var richBlocks: [(kind: RichBlock.Kind, lines: ClosedRange<Int>)] = []
         for index in withParagraphs(indices) where !all.contains(index) {
             if lines[index].kind.isTable {
                 let table = tableBlock(containing: index)
                 tables.append(table)
                 all.insert(integersIn: table)
+            } else if isReading, lines[index].kind.isCodeBlock, let block = richBlock(containing: index) {
+                // Reading mode draws the whole block as one picture, so any of its lines restyles all.
+                richBlocks.append(block)
+                all.insert(integersIn: block.lines)
             } else {
                 all.insert(index)
             }
@@ -195,6 +209,9 @@ final class MarkdownStyler {
         }
         for table in tables {
             alignTable(table, in: storage)
+        }
+        for block in richBlocks {
+            showRenderedRichBlock(block, in: storage)
         }
         // Each line's style covers its own line break, so the breaks are marked last.
         for index in all {
@@ -321,6 +338,78 @@ final class MarkdownStyler {
         guard prefix.length > 0 else { return }
         storage.removeAttribute(.kern, range: prefix)
         storage.addAttribute(.parchmentHidden, value: NSNumber(value: true), range: prefix)
+    }
+
+    /// The rich block (```mermaid, ```latex, ```csv, ```chart) holding line `index`, from its
+    /// opening fence to its closing one. `nil` for other code and for unclosed fences.
+    private func richBlock(containing index: Int) -> (kind: RichBlock.Kind, lines: ClosedRange<Int>)? {
+        var start = index
+        while start >= 0 {
+            if case .fence(_, true) = lines[start].kind { break }
+            guard lines[start].kind.isCodeBlock else { return nil }
+            start -= 1
+        }
+        guard start >= 0, case .fence(let language, true) = lines[start].kind,
+              let kind = RichBlock.Kind(language: language) else { return nil }
+        var end = start + 1
+        while end < lines.count {
+            if case .fence(_, false) = lines[end].kind { break }
+            guard lines[end].kind.isCodeBlock else { return nil }
+            end += 1
+        }
+        guard end < lines.count, index <= end else { return nil }
+        return (kind, start...end)
+    }
+
+    /// Restyles every rich block, after a Mermaid picture arrives.
+    func restyleRichBlocks() {
+        guard isReading, let storage = textView?.textStorage else { return }
+        if storage.length != text.length {
+            restyle(storage, full: false)
+            return
+        }
+        var indices = IndexSet()
+        for (index, line) in lines.enumerated() {
+            if case .fence(let language, true) = line.kind, RichBlock.Kind(language: language) != nil {
+                indices.insert(index)
+            }
+        }
+        guard !indices.isEmpty else { return }
+        restyleLines(indices, in: storage)
+        (textView as? ParchmentTextView)?.stylingDidChange()
+    }
+
+    /// Reading mode shows a rich block as its picture, the way it shows tables: the source lines
+    /// shrink to transparent hairlines and the closing fence reserves the picture's height.
+    /// While the picture is being made (Mermaid), the block stays as code.
+    private func showRenderedRichBlock(_ block: (kind: RichBlock.Kind, lines: ClosedRange<Int>), in storage: NSTextStorage) {
+        let bodyLines = (block.lines.lowerBound + 1)..<block.lines.upperBound
+        let source = bodyLines.map { text.string(in: lines[$0].range) }.joined(separator: "\n")
+        let width = textWidth.isFinite ? textWidth : metrics.measure
+        guard let rendered = RichBlockRenderer.shared.render(block.kind, source: source, width: width, fontSize: metrics.fontSize) else { return }
+
+        let tiny = FontBook.shared.text(size: 1)
+        for index in block.lines {
+            let line = lines[index]
+            let fullRange = NSRange(line.fullRange)
+            guard fullRange.length > 0, NSMaxRange(fullRange) <= storage.length else { continue }
+            let isLast = index == block.lines.upperBound
+            let paragraph = paragraphStyle(ParagraphKey(
+                firstLineHeadIndent: gutter,
+                headIndent: gutter,
+                lineSpacing: 0,
+                spacingBefore: 0,
+                spacingAfter: isLast ? rendered.height + Self.imageVerticalPadding : 0
+            ))
+            storage.addAttributes([.font: tiny, .foregroundColor: NSColor.clear, .paragraphStyle: paragraph], range: fullRange)
+            for key in [NSAttributedString.Key.kern, .parchmentBlock, .parchmentInlineCode, .parchmentLink, .backgroundColor] {
+                storage.removeAttribute(key, range: fullRange)
+            }
+            let lineRange = NSRange(line.range)
+            if isLast, lineRange.length > 0 {
+                storage.addAttribute(.parchmentImage, value: rendered.image, range: lineRange)
+            }
+        }
     }
 
     /// The lines of the table that holds line `index`, from its header to its last row.

@@ -55,6 +55,9 @@ jobs:
             CODE_SIGNING_ALLOWED=NO $VERSION_ARGS build 2>&1 | tee build.log | { grep -E 'error:|warning:|BUILD' || true; }
           # pipefail makes this step fail when xcodebuild fails; the grep alone never does.
           test -x build/Build/Products/Release/Parchment.app/Contents/MacOS/Parchment
+          # The MCP helper Claude Code and Claude Desktop start, and Mermaid for diagrams.
+          test -x build/Build/Products/Release/Parchment.app/Contents/MacOS/parchment-mcp
+          test -f build/Build/Products/Release/Parchment.app/Contents/Resources/mermaid.min.js
 
       - name: Package app
         run: |
