@@ -284,7 +284,11 @@ final class AnnotationStore {
         return anchors
     }
 
+    /// Posted when comments, suggestions or placeholders change in any document.
+    static let didChange = Notification.Name("ParchmentAnnotationsDidChange")
+
     private func itemsDidChange() {
+        NotificationCenter.default.post(name: Self.didChange, object: self)
         onDisplayChange?()
         bumpRevision()
         scheduleSave()

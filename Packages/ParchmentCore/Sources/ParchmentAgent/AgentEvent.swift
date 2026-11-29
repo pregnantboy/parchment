@@ -135,13 +135,22 @@ public struct AgentEvent: Sendable, Equatable {
         if toolName == "ExitPlanMode" {
             return toolResponse?["filePath"]?.string ?? toolInput?["filePath"]?.string
         }
+        if let toolName, toolName.hasPrefix(Self.parchmentToolPrefix) {
+            return toolInput?["path"]?.string
+        }
         return toolInput?["file_path"]?.string ?? toolInput?["notebook_path"]?.string
     }
+
+    /// Parchment's own MCP tools, as Claude Code names them.
+    public static let parchmentToolPrefix = "mcp__parchment__"
 
     /// True for tools that change a file's contents.
     public var editsFile: Bool {
         switch toolName {
         case "Write", "Edit", "MultiEdit", "NotebookEdit": true
+        case Self.parchmentToolPrefix + "edit_document",
+             Self.parchmentToolPrefix + "add_placeholder",
+             Self.parchmentToolPrefix + "fill_placeholder": true
         default: false
         }
     }

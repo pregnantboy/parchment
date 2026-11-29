@@ -77,8 +77,33 @@ public enum ActivityText {
             }
             return Phrase(present: "Using a skill", past: "Used a skill", isQuiet: true)
         default:
+            if toolName.hasPrefix(AgentEvent.parchmentToolPrefix) {
+                return parchmentPhrase(String(toolName.dropFirst(AgentEvent.parchmentToolPrefix.count)), input: input)
+            }
             let name = mcpServer(toolName) ?? toolName
             return Phrase(present: "Using \(name)", past: "Used \(name)", isQuiet: true)
+        }
+    }
+
+    /// Parchment's own tools, worded like the built-in ones.
+    private static func parchmentPhrase(_ tool: String, input: JSONValue?) -> Phrase {
+        let file = (input?["path"]?.string).map { ($0 as NSString).lastPathComponent }
+        let target = file ?? "the document"
+        switch tool {
+        case "edit_document", "fill_placeholder":
+            return Phrase(present: "Editing \(target)", past: "Edited \(target)", isQuiet: false)
+        case "add_placeholder":
+            return Phrase(present: "Planning a section in \(target)", past: "Planned a section in \(target)", isQuiet: true)
+        case "read_document", "list_documents", "open_document":
+            return Phrase(present: "Reading \(target)", past: "Read \(target)", isQuiet: true)
+        case "list_comments":
+            return Phrase(present: "Reading your comments", past: "Read your comments", isQuiet: true)
+        case "reply_to_comment", "add_comment":
+            return Phrase(present: "Replying to your comment", past: "Replied to your comment", isQuiet: false)
+        case "suggest_edit":
+            return Phrase(present: "Suggesting an edit in \(target)", past: "Suggested an edit in \(target)", isQuiet: false)
+        default:
+            return Phrase(present: "Using Parchment", past: "Used Parchment", isQuiet: true)
         }
     }
 

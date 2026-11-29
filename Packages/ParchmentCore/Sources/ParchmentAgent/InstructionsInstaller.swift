@@ -22,6 +22,13 @@ public enum InstructionsInstaller {
 
     Change only the character between the brackets, plus the reason for a blocked task. When a \
     blocked task is unblocked, set it back to `[/]` or `[ ]`.
+
+    ## Documents open in Parchment (added by Parchment)
+
+    When a Markdown file you work on is open in Parchment (Parchment's list_documents tool shows it), \
+    prefer Parchment's edit_document tool to Write and Edit for that file: the user may be typing in it, \
+    and your edits then type in live without overwriting theirs. After each change to such a file, call \
+    list_comments with waiting_only and answer any comment the user sent you with reply_to_comment.
     """
 
     public static var block: String {
@@ -35,6 +42,12 @@ public enum InstructionsInstaller {
     public static func isInstalled(in text: String?) -> Bool {
         guard let text else { return false }
         return text.contains(startMarker)
+    }
+
+    /// Installed and the same as this version's block.
+    public static func isCurrent(in text: String?) -> Bool {
+        guard let text else { return false }
+        return text.contains(block)
     }
 
     /// The file with Parchment's block added at the end, replacing an older copy.

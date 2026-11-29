@@ -58,6 +58,9 @@ public enum HookInstaller {
     /// Runs before and after every tool call, so it only copies stdin and renames a file.
     /// When Parchment is not running it writes nothing, unless the event is about a plan file:
     /// then it saves the event and opens Parchment in the background (`open -g`).
+    ///
+    /// On Stop, when Parchment left a note that comments wait for this session (and Claude isn't
+    /// already continuing because of one), it prints that note, which keeps Claude going to answer them.
     public static let script = """
     #!/bin/sh
     # Passes Claude Code hook events to Parchment. Added from Parchment > Settings > Claude Code.
@@ -66,6 +69,11 @@ public enum HookInstaller {
     mkdir -p "$dir" || exit 0
     tmp="$dir/.$$.tmp"
     cat > "$tmp" || { rm -f "$tmp"; exit 0; }
+    if grep -Eq '"hook_event_name" *: *"Stop"' "$tmp" && ! grep -Eq '"stop_hook_active" *: *true' "$tmp"; then
+      sid=$(sed -n 's/.*"session_id" *: *"\\([A-Za-z0-9_-]*\\)".*/\\1/p' "$tmp" | head -n 1)
+      waiting="$HOME/Library/Application Support/Parchment/Waiting/$sid.json"
+      [ -n "$sid" ] && [ -f "$waiting" ] && cat "$waiting"
+    fi
     name="$dir/$(date +%s)-$$.json"
     if pgrep -x Parchment >/dev/null 2>&1; then
       mv "$tmp" "$name"
