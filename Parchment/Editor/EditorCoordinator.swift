@@ -66,6 +66,7 @@ final class EditorCoordinator: NSObject, NSTextViewDelegate {
 
         controller.textView = textView
         controller.textDidChange(styler.text, lines: styler.lines)
+        connectAnnotations(fileURL: view.fileURL)
         observe(scrollView.contentView)
         watchFile(at: view.fileURL)
         return scrollView
@@ -79,6 +80,11 @@ final class EditorCoordinator: NSObject, NSTextViewDelegate {
         }
         guard let textView else { return }
         controller.textView = textView
+        if controllerChanged {
+            connectAnnotations(fileURL: view.fileURL)
+        } else {
+            controller.annotations.setFileURL(view.fileURL, text: styler.text)
+        }
 
         if view.document !== document {
             let isSameFile = view.fileURL != nil && view.fileURL == fileWatcher?.url
@@ -127,6 +133,7 @@ final class EditorCoordinator: NSObject, NSTextViewDelegate {
     }
 
     func tearDown() {
+        controller.annotations.saveNow()
         diskRetryTask?.cancel()
         autosaveTask?.cancel()
         textView?.stopAgentEffects()
@@ -142,6 +149,43 @@ final class EditorCoordinator: NSObject, NSTextViewDelegate {
                 controller.textView = nil
             }
         }
+    }
+
+    // MARK: - Annotations
+
+    /// Hooks the window's comments, suggestions and placeholders up to the text view: their ranges
+    /// move with every edit, and the text view draws them.
+    private func connectAnnotations(fileURL: URL?) {
+        guard let textView else { return }
+        let store = controller.annotations
+        store.currentText = { [weak textView] in MarkdownText(textView?.string ?? "") }
+        store.onDisplayChange = { [weak self] in self?.refreshAnnotationMarks() }
+        textView.onTextChange = { [weak store] change in store?.apply(change) }
+        textView.onTextReload = { [weak self, weak store] in
+            guard let self else { return }
+            store?.resolve(in: MarkdownText(self.textView?.string ?? ""))
+        }
+        store.setFileURL(fileURL, text: MarkdownText(textView.string))
+        refreshAnnotationMarks()
+    }
+
+    private func refreshAnnotationMarks() {
+        guard let textView else { return }
+        let store = controller.annotations
+        let annotations = store.annotations
+        let length = textView.string.utf16.count
+        func valid(_ id: String) -> NSRange? {
+            guard let range = store.range(of: id), range.upperBound <= length else { return nil }
+            return NSRange(location: range.location, length: range.length)
+        }
+        var marks = AnnotationMarks()
+        marks.comments = annotations.threads.filter { !$0.isResolved }.compactMap { valid($0.id) }
+        marks.suggestions = annotations.suggestions.compactMap { valid($0.id) }
+        marks.placeholders = annotations.placeholders.compactMap { placeholder in
+            valid(placeholder.id).map { AnnotationMarks.Placeholder(location: $0.location, intent: placeholder.intent) }
+        }
+        marks.selected = controller.selectedAnnotationID.flatMap(valid)
+        textView.annotationMarks = marks
     }
 
     // MARK: - Changes on disk

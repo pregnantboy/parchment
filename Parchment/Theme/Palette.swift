@@ -29,6 +29,16 @@ nonisolated enum Palette {
         dynamic(light: 0xC8441F, lightAlpha: 0.11, dark: 0xFF7A4D, darkAlpha: 0.14)
     }
 
+    /// A warm highlighter behind words that have a comment.
+    static var commentHighlight: NSColor {
+        dynamic(light: 0xE9B949, lightAlpha: 0.28, dark: 0xD9A53A, darkAlpha: 0.24)
+    }
+
+    /// The highlight behind the comment that is selected in the panel.
+    static var commentHighlightSelected: NSColor {
+        dynamic(light: 0xE9B949, lightAlpha: 0.55, dark: 0xD9A53A, darkAlpha: 0.45)
+    }
+
     /// Accent at 18% alpha in light mode, 28% in dark mode.
     static var selection: NSColor {
         dynamic(light: 0xC8441F, lightAlpha: 0.18, dark: 0xFF7A4D, darkAlpha: 0.28)

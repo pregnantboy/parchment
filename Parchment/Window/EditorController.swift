@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 import ParchmentAgent
@@ -26,6 +27,15 @@ final class EditorController {
             if isOutlineSidebarAvailable { isShowingOutline = false }
         }
     }
+
+    /// Comments, suggestions and placeholders, kept in a hidden file beside the document.
+    let annotations = AnnotationStore()
+    /// The comment or suggestion picked in the panel, highlighted in the text.
+    var selectedAnnotationID: String? {
+        didSet { annotations.onDisplayChange?() }
+    }
+    /// A comment or suggestion being written in the panel, for the words selected when it began.
+    var draft: AnnotationDraft?
 
     /// The plan's steps, whatever its format (see `PlanSteps`).
     private(set) var planSteps: [PlanStep] = []
@@ -126,27 +136,24 @@ final class EditorController {
 
     // MARK: Claude
 
-    /// Comments, suggestions and placeholders kept beside the document.
-    var annotations = DocumentAnnotations(documentID: UUID().uuidString)
-
     /// Who is writing in this file when it changes on disk.
     var claudeAuthor: AnnotationAuthor { .claudeCode }
 
     /// Keeps Claude's version of lines the user was editing at the same time, as suggestions on the
     /// user's text (or, where the user deleted the lines, at the place they were).
     func addMergeConflicts(_ conflicts: [ThreeWayMerge.Conflict], in text: MarkdownText, author: AnnotationAuthor) {
-        guard !conflicts.isEmpty else { return }
-        let now = Date().timeIntervalSince1970
         for conflict in conflicts {
-            annotations.suggestions.append(Suggestion(
-                id: UUID().uuidString,
-                anchor: TextAnchor(range: conflict.range, in: text),
+            annotations.addSuggestion(
+                range: conflict.range,
+                in: text,
                 replacement: conflict.theirs,
                 author: author,
                 origin: .mergeConflict,
-                note: "You and Claude changed these lines at the same time. This is Claude\u{2019}s version.",
-                createdAt: now
-            ))
+                note: "You and Claude changed these lines at the same time. This is Claude\u{2019}s version."
+            )
+        }
+        if !conflicts.isEmpty {
+            showComments()
         }
     }
 
@@ -179,4 +186,91 @@ final class EditorController {
             readingHeadingID = id
         }
     }
+
+    // MARK: Comments and suggestions
+
+    var showsComments: Bool {
+        get { UserDefaults.standard.object(forKey: PreferenceKey.showsComments) as? Bool ?? false }
+        set { UserDefaults.standard.set(newValue, forKey: PreferenceKey.showsComments) }
+    }
+
+    func showComments() {
+        if !showsComments { showsComments = true }
+    }
+
+    /// The window's text right now.
+    var currentText: MarkdownText {
+        MarkdownText(textView?.string ?? "")
+    }
+
+    /// Starts a comment (or a suggested edit) on the selected words, or on the caret's line when
+    /// nothing is selected, and opens the panel to write it.
+    func beginDraft(_ kind: AnnotationDraft.Kind) {
+        guard let textView else { return }
+        let text = currentText
+        var selection = textView.selectedRange()
+        if selection.length == 0 {
+            let line = text.lineRange(containing: selection.location)
+            selection = NSRange(location: line.location, length: line.length)
+        }
+        guard selection.length > 0, NSMaxRange(selection) <= text.length else { return }
+        let range = MarkdownRange(location: selection.location, length: selection.length)
+        draft = AnnotationDraft(kind: kind, range: range, quote: text.string(in: range))
+        showComments()
+    }
+
+    func submitDraft(body: String, toClaude: Bool) {
+        guard let draft, !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.kind == .suggestion else { return }
+        let text = currentText
+        let range = draft.range.upperBound <= text.length ? draft.range : MarkdownRange(location: min(draft.range.location, text.length), length: 0)
+        switch draft.kind {
+        case .comment:
+            selectedAnnotationID = annotations.addThread(range: range, in: text, body: body, author: .person, toClaude: toClaude)
+        case .suggestion:
+            selectedAnnotationID = annotations.addSuggestion(
+                range: range, in: text, replacement: body, author: .person, origin: .person, note: nil
+            )
+        }
+        self.draft = nil
+    }
+
+    /// Puts the suggestion's text in place of its words, as one undoable edit.
+    func accept(_ suggestionID: String) {
+        guard let textView, let suggestion = annotations.annotations.suggestions.first(where: { $0.id == suggestionID }),
+              let range = annotations.range(of: suggestionID), range.upperBound <= textView.string.utf16.count else { return }
+        let end = range.location + suggestion.replacement.utf16.count
+        textView.apply(TextEdit(range: range, replacement: suggestion.replacement, selection: MarkdownRange(location: end, length: 0)))
+        annotations.removeSuggestion(suggestionID)
+        if selectedAnnotationID == suggestionID { selectedAnnotationID = nil }
+    }
+
+    func reject(_ suggestionID: String) {
+        annotations.removeSuggestion(suggestionID)
+        if selectedAnnotationID == suggestionID { selectedAnnotationID = nil }
+    }
+
+    /// Selects a comment or suggestion and scrolls its words into view.
+    func select(_ id: String) {
+        selectedAnnotationID = id
+        if let range = annotations.range(of: id) {
+            textView?.reveal(range)
+        }
+    }
+
+    /// A line to paste into Claude when it is not running, asking it to answer the comments.
+    func copyPromptForClaude() {
+        let name = fileURL?.lastPathComponent ?? "this document"
+        let path = fileURL?.path ?? name
+        let prompt = "Answer my Parchment comments in \(name) (\(path)): use Parchment's list_comments and reply_to_comment tools, and make the changes they ask for."
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(prompt, forType: .string)
+    }
+}
+
+/// A comment or suggestion being written in the panel.
+struct AnnotationDraft: Equatable {
+    enum Kind { case comment, suggestion }
+    var kind: Kind
+    var range: MarkdownRange
+    var quote: String
 }

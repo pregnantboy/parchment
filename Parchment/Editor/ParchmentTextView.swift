@@ -78,6 +78,17 @@ final class ParchmentTextView: NSTextView {
     }
     let agentEffects = AgentEffects()
     var agentEffectsLink: CADisplayLink?
+    /// Told about every change to the text, before it happens, so anchored comments move with it.
+    var onTextChange: ((TextChange) -> Void)?
+    /// Told when the whole text was replaced, so anchors are found afresh.
+    var onTextReload: (() -> Void)?
+    /// Comments, suggestions and placeholders to draw. Set by the coordinator.
+    var annotationMarks = AnnotationMarks() {
+        didSet {
+            if annotationMarks != oldValue { needsDisplay = true }
+        }
+    }
+
     /// When the user last scrolled or typed. Following Claude pauses for a few seconds after.
     var lastUserActivity = Date.distantPast
     /// Set while changes from disk are applied, so they aren't mistaken for the user's typing.
@@ -174,6 +185,7 @@ final class ParchmentTextView: NSTextView {
         setSelectedRange(NSRange(location: 0, length: 0))
         lastFocusState = nil
         refreshFocusDimming()
+        onTextReload?()
     }
 
     /// Replaces the text with a newer version from disk, changing only the lines that differ, so
@@ -221,6 +233,7 @@ final class ParchmentTextView: NSTextView {
             for change in changes {
                 let range = NSRange(change.oldRange)
                 replacedTexts.append(storage.mutableString.substring(with: range))
+                onTextChange?(change)
                 storage.replaceCharacters(in: range, with: new.string(in: change.newRange))
                 selection = Self.map(selection, through: change)
             }
@@ -390,11 +403,19 @@ final class ParchmentTextView: NSTextView {
     override func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool {
         guard super.shouldChangeText(in: affectedCharRange, replacementString: replacementString) else { return false }
         if let replacementString {
+            onTextChange?(TextChange(
+                oldRange: MarkdownRange(location: affectedCharRange.location, length: affectedCharRange.length),
+                newRange: MarkdownRange(location: affectedCharRange.location, length: replacementString.utf16.count)
+            ))
             shiftInkDrops(around: affectedCharRange, replacementLength: replacementString.utf16.count)
             if !isApplyingExternalText {
                 // The user's own edit: Claude's marks move with the text, and following Claude
                 // pauses so the window doesn't jump away from where the user is typing.
                 lastUserActivity = Date()
+                agentEffects.reveal.finish(
+                    touching: MarkdownRange(location: affectedCharRange.location, length: affectedCharRange.length),
+                    at: CACurrentMediaTime()
+                )
                 agentEffects.shift(by: TextChange(
                     oldRange: MarkdownRange(location: affectedCharRange.location, length: affectedCharRange.length),
                     newRange: MarkdownRange(location: affectedCharRange.location, length: replacementString.utf16.count)
@@ -618,8 +639,14 @@ final class ParchmentTextView: NSTextView {
         return (image, height, paragraph.paragraphSpacing, attributes[.parchmentTable] != nil)
     }
 
+    override func drawBackground(in rect: NSRect) {
+        super.drawBackground(in: rect)
+        drawAnnotationHighlights(in: rect)
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
+        drawAnnotationOverlays(in: dirtyRect)
         drawTrailingImage(in: dirtyRect)
         drawAgentEffects(in: dirtyRect)
     }

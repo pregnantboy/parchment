@@ -11,6 +11,8 @@ enum PreferenceKey {
     static let ornaments = "ornaments"
     /// Whether the outline shows as a side panel when the window is wide enough. On by default.
     static let showsOutlineSidebar = "showsOutlineSidebar"
+    /// Whether the comments panel shows on the right of document windows.
+    static let showsComments = "showsComments"
     /// Scroll to each change Claude makes in a followed plan.
     static let followClaude = "followClaude"
 }

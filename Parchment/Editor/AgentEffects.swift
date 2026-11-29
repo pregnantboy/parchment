@@ -43,6 +43,8 @@ final class AgentEffects {
     var fills: [Int: CFTimeInterval] = [:]
     /// Where Claude's last change ended.
     var caret: Int?
+    /// Text Claude just added, appearing as if typed.
+    var reveal = RevealSchedule()
 
     static let inkDuration: CFTimeInterval = 0.6
     static let markHold: CFTimeInterval = 3
@@ -51,7 +53,7 @@ final class AgentEffects {
     static let caretPeriod: CFTimeInterval = 1.2
     static let pulsePeriod: CFTimeInterval = 1.6
 
-    var isEmpty: Bool { inks.isEmpty && marks.isEmpty && fills.isEmpty }
+    var isEmpty: Bool { inks.isEmpty && marks.isEmpty && fills.isEmpty && reveal.isEmpty }
 
     /// Moves every stored location through a newer change, so marks stay on their text.
     func shift(by change: TextChange) {
@@ -64,6 +66,7 @@ final class AgentEffects {
         marks = marks.map { Mark(range: moved($0.range), start: $0.start) }
         fills = Dictionary(fills.map { (change.map($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         caret = caret.map { change.map($0) }
+        reveal.shift(by: change)
     }
 
     /// Drops finished effects and returns their ranges, so their last frame can be cleared.
@@ -83,6 +86,9 @@ final class AgentEffects {
             fills[location] = nil
             removed.append(NSRange(location: location, length: 3))
         }
+        for range in reveal.prune(at: now, linger: Self.inkDuration) {
+            removed.append(NSRange(location: range.location, length: range.length))
+        }
         return removed
     }
 
@@ -91,6 +97,7 @@ final class AgentEffects {
         marks = []
         fills = [:]
         caret = nil
+        reveal = RevealSchedule()
     }
 }
 
@@ -130,7 +137,12 @@ extension ParchmentTextView {
 
         let lines = text.lineRange(for: NSRange(location: min(range.location, text.length), length: min(range.length, text.length - min(range.location, text.length))))
         if range.length > 0 {
-            agentEffects.inks.append(AgentEffects.Mark(range: range, start: now))
+            // Typed in at a reading pace where it can be; otherwise it lands at once as wet ink.
+            let typesIn = inkEffect && !reducesMotion
+                && agentEffects.reveal.add(MarkdownRange(location: range.location, length: range.length), at: now)
+            if !typesIn {
+                agentEffects.inks.append(AgentEffects.Mark(range: range, start: now))
+            }
         }
         agentEffects.marks.append(AgentEffects.Mark(range: lines, start: now))
 
@@ -211,14 +223,21 @@ extension ParchmentTextView {
         for mark in agentEffects.inks { invalidate(mark.range, padding: 2) }
         for mark in agentEffects.marks { invalidate(mark.range, padding: 2) }
         for location in agentEffects.fills.keys { invalidate(NSRange(location: location, length: 3), padding: 8) }
-        if let caret = agentEffects.caret, let rect = caretRect(at: caret) {
-            setNeedsDisplay(rect.insetBy(dx: -4, dy: -22))
+        for reveal in agentEffects.reveal.reveals {
+            invalidate(NSRange(location: reveal.range.location, length: reveal.range.length), padding: 2)
+        }
+        let now = CACurrentMediaTime()
+        for location in [agentEffects.caret, agentEffects.reveal.typingPoint(at: now)].compactMap({ $0 }) {
+            if let rect = caretRect(at: location) {
+                setNeedsDisplay(rect.insetBy(dx: -4, dy: -22))
+            }
         }
         for step in agentPresence?.currentSteps ?? [] {
             if let rect = lineRect(forCharacterAt: step.location) {
                 setNeedsDisplay(rect.insetBy(dx: 0, dy: -10))
             }
         }
+        invalidatePlaceholders()
     }
 
     private func invalidate(_ range: NSRange, padding: CGFloat) {
@@ -233,6 +252,8 @@ extension ParchmentTextView {
         guard agentPresence != nil else { return }
         let now = CACurrentMediaTime()
         let reduce = reducesMotion
+
+        drawTypingReveal(now: now, in: dirtyRect)
 
         // Wet ink: a paper-colored veil over new text that clears as the ink dries.
         if !reduce {
@@ -264,10 +285,45 @@ extension ParchmentTextView {
         drawAgentCaret(now: now, reduce: reduce, in: dirtyRect)
     }
 
-    /// Claude's caret: a pulsing vermilion bar where the last change ended, with a name tag.
+    /// Text Claude just added, typing in: characters not reached yet are hidden behind paper, and each
+    /// one lands as wet ink that dries over `inkDuration`.
+    private func drawTypingReveal(now: CFTimeInterval, in dirtyRect: NSRect) {
+        for reveal in agentEffects.reveal.reveals {
+            let length = reveal.range.length
+            let visible = RevealSchedule.visibleCount(of: reveal, at: now)
+            if visible < length {
+                Palette.paper.setFill()
+                let hidden = NSRange(location: reveal.range.location + visible, length: length - visible)
+                for rect in glyphRects(for: hidden) where rect.intersects(dirtyRect) {
+                    NSBezierPath(rect: rect).fill()
+                }
+            }
+            // Characters revealed within the last `inkDuration`, in small groups sharing one drying time.
+            let elapsed = now - AgentEffects.inkDuration - reveal.start
+            var offset = reveal.duration > 0 ? max(0, Int(Double(length) * elapsed / reveal.duration)) : length
+            let group = 6
+            while offset < visible {
+                let count = min(group, visible - offset)
+                let progress = (now - reveal.time(ofCharacterAt: offset + count - 1)) / AgentEffects.inkDuration
+                if progress < 1 {
+                    let alpha = 0.75 * (1 - max(0, progress)) * (1 - max(0, progress))
+                    Palette.paper.withAlphaComponent(alpha).setFill()
+                    for rect in glyphRects(for: NSRange(location: reveal.range.location + offset, length: count))
+                    where rect.intersects(dirtyRect) {
+                        NSBezierPath(rect: rect).fill()
+                    }
+                }
+                offset += count
+            }
+        }
+    }
+
+    /// Claude's caret: a pulsing vermilion bar where the last change ended (or where its typing has
+    /// got to), with a name tag.
     private func drawAgentCaret(now: CFTimeInterval, reduce: Bool, in dirtyRect: NSRect) {
         guard let presence = agentPresence, presence.isWorking,
-              let caret = agentEffects.caret, let rect = caretRect(at: caret) else { return }
+              let caret = agentEffects.reveal.typingPoint(at: now) ?? agentEffects.caret,
+              let rect = caretRect(at: caret) else { return }
 
         let tag = NSAttributedString(string: presence.lastEditor, attributes: [
             .font: NSFont.systemFont(ofSize: 10, weight: .semibold),
@@ -306,7 +362,7 @@ extension ParchmentTextView {
     // MARK: - Geometry
 
     /// The rects of the glyphs in `range`, one per line fragment, in view coordinates.
-    private func glyphRects(for range: NSRange) -> [NSRect] {
+    func glyphRects(for range: NSRange) -> [NSRect] {
         guard let layoutManager, let textContainer, let storage = textStorage else { return [] }
         let clamped = NSIntersectionRange(range, NSRange(location: 0, length: storage.length))
         guard clamped.length > 0 else { return [] }
@@ -332,7 +388,7 @@ extension ParchmentTextView {
     }
 
     /// A 2pt bar at `location`, as tall as the text line.
-    private func caretRect(at location: Int) -> NSRect? {
+    func caretRect(at location: Int) -> NSRect? {
         guard let layoutManager, let textContainer, let storage = textStorage, storage.length > 0 else { return nil }
         let text = storage.mutableString
         let location = min(max(0, location), storage.length)

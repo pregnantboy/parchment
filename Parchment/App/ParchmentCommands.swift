@@ -8,6 +8,7 @@ struct ParchmentCommands: Commands {
     @AppStorage(PreferenceKey.followClaude) private var followsClaude = true
 
     @AppStorage(PreferenceKey.showsOutlineSidebar) private var showsOutlineSidebar = true
+    @AppStorage(PreferenceKey.showsComments) private var showsComments = false
 
     private var isReading: Binding<Bool> {
         Binding(
@@ -66,6 +67,20 @@ struct ParchmentCommands: Commands {
                 .keyboardShortcut("[", modifiers: .command)
             }
             .disabled(editor == nil || editor?.isReading == true)
+        }
+
+        CommandMenu("Review") {
+            Button("Add Comment") { editor?.beginDraft(.comment) }
+                .keyboardShortcut("m", modifiers: [.command, .option])
+                .disabled(editor == nil)
+            Button("Suggest Edit") { editor?.beginDraft(.suggestion) }
+                .keyboardShortcut("m", modifiers: [.command, .option, .shift])
+                .disabled(editor == nil || editor?.isReading == true)
+            Divider()
+            Toggle("Show Comments", isOn: $showsComments)
+                .keyboardShortcut("c", modifiers: [.command, .option, .shift])
+            Button("Copy Prompt for Claude") { editor?.copyPromptForClaude() }
+                .disabled(editor == nil)
         }
 
         CommandGroup(after: .toolbar) {

@@ -14,6 +14,7 @@ struct DocumentWindowView: View {
     @AppStorage(PreferenceKey.inkEffect) private var inkEffect = true
     @AppStorage(PreferenceKey.showsOutlineSidebar) private var showsOutlineSidebar = true
     @AppStorage(PreferenceKey.followClaude) private var followsClaude = true
+    @AppStorage(PreferenceKey.showsComments) private var showsComments = false
 
     init(document: MarkdownDocument, fileURL: URL?) {
         self.document = document
@@ -39,6 +40,14 @@ struct DocumentWindowView: View {
                     .ignoresSafeArea()
             }
             editor
+            if showsComments {
+                Rectangle()
+                    .fill(Color.parchmentRule)
+                    .frame(width: 1)
+                    .ignoresSafeArea()
+                CommentsPanel(controller: controller)
+                    .frame(width: CommentsPanel.width)
+            }
         }
         .onGeometryChange(for: Double.self) { proxy in
             Double(proxy.size.width)
@@ -59,6 +68,13 @@ struct DocumentWindowView: View {
                 .popover(isPresented: $controller.isShowingOutline) {
                     OutlinePopover(controller: controller)
                 }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button(showsComments ? "Hide Comments" : "Show Comments", systemImage: "text.bubble") {
+                    showsComments.toggle()
+                }
+                .badge(openAnnotationCount)
+                .help(showsComments ? "Hide comments (\u{21E7}\u{2325}\u{2318}C)" : "Show comments (\u{21E7}\u{2325}\u{2318}C)")
             }
             ToolbarItem(placement: .primaryAction) {
                 Button(
@@ -114,6 +130,12 @@ struct DocumentWindowView: View {
             }
             .padding(.bottom, 18)
         }
+    }
+
+    /// Open comment threads plus pending suggestions, for the toolbar badge.
+    private var openAnnotationCount: Int {
+        let annotations = controller.annotations.annotations
+        return annotations.threads.filter { !$0.isResolved }.count + annotations.suggestions.count
     }
 
     /// Room for the panel plus the full text column with some breathing space each side.
