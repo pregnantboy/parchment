@@ -137,6 +137,7 @@ struct PlansWindow: View {
 
 private struct PlansEmptyView: View {
     let model: PlansModel
+    private let connection = ClaudeConnection.shared
 
     private var hasPages: Bool { !model.library.entries.isEmpty }
 
@@ -151,15 +152,19 @@ private struct PlansEmptyView: View {
             Text(hasPages ? "Pick a plan" : "No plans yet")
                 .font(.system(size: 17, weight: .semibold))
             if !hasPages {
-                Text("Add three made-up plans to look around.")
-                    .foregroundStyle(Color.softSecondary)
+                if connection.isConnected {
+                    Text("Run **/parchment:start** in Claude Code to make one.")
+                        .foregroundStyle(Color.softSecondary)
+                        .textSelection(.enabled)
+                } else {
+                    Text("Claude Code writes them, and you read them here.")
+                        .foregroundStyle(Color.softSecondary)
+                    Button("Connect to Claude Code\u{2026}", action: connection.confirmConnect)
+                        .buttonStyle(SoftButtonStyle(isProminent: true, height: 34))
+                }
                 Button("Add Sample Plans", action: model.addSamples)
-                    .buttonStyle(SoftButtonStyle(isProminent: true, height: 34))
-                    .help("Puts them in ~/Parchment, in folders that start with Sample")
-                Text("Or run **/parchment:start** in Claude Code to make your own.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.softSecondary)
-                    .fixedSize()
+                    .buttonStyle(SoftButtonStyle(height: 34))
+                    .help("Puts three made-up plans in ~/Parchment, in folders that start with Sample")
                 if let error = model.samplesError {
                     Text(error)
                         .font(.system(size: 12))

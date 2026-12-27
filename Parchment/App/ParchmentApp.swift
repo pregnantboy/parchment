@@ -20,13 +20,16 @@ struct ParchmentApp: App {
     }
 }
 
-/// Parchment > Disconnect from Claude Code, for whoever connected an earlier Parchment.
+/// Parchment > Connect to Claude Code, or Disconnect.
 private struct ClaudeCommands: Commands {
     private let connection = ClaudeConnection.shared
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
-            if connection.isConnected {
+            if !connection.isConnected {
+                Button("Connect to Claude Code\u{2026}", action: connection.confirmConnect)
+            }
+            if connection.isConnected || connection.hasOldHook {
                 Button("Disconnect from Claude Code\u{2026}", action: connection.confirmDisconnect)
             }
         }

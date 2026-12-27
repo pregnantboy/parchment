@@ -10,6 +10,8 @@ public struct PageLibrary: Sendable {
         /// The folder the page is in.
         public var project: String
         public var page: FeaturePage
+        /// The file's own words.
+        public var text: String
         /// The page's title, or its file name while it has none.
         public var name: String
     }
@@ -62,10 +64,10 @@ public struct PageLibrary: Sendable {
         var found: [URL: (project: String, stamp: Stamp)] = [:]
         for item in contents(of: folder) {
             if item.isFolder {
-                for file in contents(of: item.url) where !file.isFolder && PlanFileRule.isMarkdown(path: file.url.path) {
+                for file in contents(of: item.url) where !file.isFolder && Self.isPage(file.url) {
                     found[file.url] = (item.url.lastPathComponent, file.stamp)
                 }
-            } else if PlanFileRule.isMarkdown(path: item.url.path) {
+            } else if Self.isPage(item.url) {
                 found[item.url] = (folder.lastPathComponent, item.stamp)
             }
         }
@@ -90,7 +92,7 @@ public struct PageLibrary: Sendable {
             }
             let page = FeaturePage(text)
             let name = page.title ?? url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "-", with: " ")
-            updated.append(Entry(url: url, project: file.project, page: page, name: name))
+            updated.append(Entry(url: url, project: file.project, page: page, text: text, name: name))
             newStamps[url] = file.stamp
         }
         guard changed else { return false }
@@ -103,6 +105,10 @@ public struct PageLibrary: Sendable {
         guard updated != entries else { return false }
         entries = updated
         return true
+    }
+
+    private static func isPage(_ url: URL) -> Bool {
+        ["md", "markdown"].contains(url.pathExtension.lowercased())
     }
 
     private func contents(of folder: URL) -> [(url: URL, isFolder: Bool, stamp: Stamp)] {

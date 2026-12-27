@@ -1,4 +1,3 @@
-import ParchmentAgent
 import ParchmentCore
 import SwiftUI
 
@@ -58,14 +57,14 @@ struct ProgressCard: View {
     }
 
     private var bars: some View {
-        let progress = PlanProgress.make(steps: page.steps, todos: [], lastEdit: nil)
-        return HStack(spacing: progress.segments.count > 12 ? 4 : 10) {
-            ForEach(progress.segments.indices, id: \.self) { index in
-                let segment = progress.segments[index]
+        let segments = PlanSegment.segments(for: page.steps)
+        return HStack(spacing: segments.count > 12 ? 4 : 10) {
+            ForEach(segments.indices, id: \.self) { index in
+                let segment = segments[index]
                 SoftBar(
                     fill: segment.state == .blocked ? max(segment.fill, 0.5) : segment.fill,
                     isAccented: segment.state == .inProgress || segment.state == .blocked,
-                    height: progress.segments.count > 12 ? 14 : 26
+                    height: segments.count > 12 ? 14 : 26
                 )
             }
         }

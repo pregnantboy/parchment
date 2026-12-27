@@ -4,7 +4,7 @@ import ParchmentAgent
 import ParchmentCore
 
 /// What the Plans window shows: the pages in `~/Parchment`, the open one, what changed on it
-/// since the user opened it, and their comments.
+/// since the user opened it, their comments, and the Claude Code conversation behind it.
 @Observable
 final class PlansModel {
     private(set) var library: PageLibrary
@@ -19,6 +19,13 @@ final class PlansModel {
     /// Why the last comment couldn't be saved.
     private(set) var saveError: String?
 
+    /// The conversation that keeps the open page, while there is one.
+    private(set) var conversation: Mailbox.Conversation?
+    /// How far each comment on the open page has got.
+    private(set) var statuses: [PlanComment.ID: Mailbox.Status] = [:]
+    private(set) var isApproving = false
+
+    private let mailbox: Mailbox
     private var store: CommentStore
     /// The page as the user last saw it in full, and the lines they have looked at since.
     private var baseline: FeaturePage?
@@ -27,6 +34,7 @@ final class PlansModel {
     init(home: URL = FileManager.default.homeDirectoryForCurrentUser) {
         library = PageLibrary(folder: PageLibrary.folder(home: home))
         store = CommentStore(file: CommentStore.file(home: home))
+        mailbox = Mailbox(folder: Mailbox.folder(home: home), pages: PageLibrary.folder(home: home))
     }
 
     var entry: PageLibrary.Entry? { library.entry(at: selection) }
@@ -43,6 +51,8 @@ final class PlansModel {
                 hasLoaded = true
                 openFirstPage()
             }
+            readMail()
+            ClaudeConnection.shared.refresh()
             try? await Task.sleep(for: .seconds(1))
         }
     }
@@ -80,6 +90,7 @@ final class PlansModel {
     func select(_ url: URL?) {
         guard url != selection else { return }
         selection = url
+        readMail()
         baseline = page
         seenWords = []
         closeLine()
@@ -158,13 +169,20 @@ final class PlansModel {
 
     func addComment(_ text: String) {
         guard let selection, let page, let openLine, let comment = PlanComment(text, on: openLine, of: page) else { return }
-        save { try store.add(comment, to: selection) }
+        save {
+            try store.add(comment, to: selection)
+            // Without a conversation it waits here, to be sent or copied later.
+            if conversation != nil { try mailbox.send(comment, on: page, at: selection) }
+        }
         draft = ""
+        readMail()
     }
 
     func remove(_ comment: PlanComment) {
         guard let selection else { return }
         save { try store.remove(comment.id, from: selection) }
+        mailbox.forget(comment.id, on: selection)
+        readMail()
     }
 
     private func save(_ change: () throws -> Void) {
@@ -175,6 +193,47 @@ final class PlansModel {
             // It still shows, but only until Parchment quits.
             saveError = "Parchment couldn\u{2019}t save this. \(error.localizedDescription)"
         }
+    }
+
+    // MARK: Claude
+
+    private func readMail() {
+        let conversation = selection.flatMap { mailbox.conversation(on: $0) }
+        let statuses = selection.map { mailbox.statuses(on: $0) } ?? [:]
+        let isApproving = selection.map { mailbox.isApproving($0) } ?? false
+        // Set only when they change, so the window isn't drawn again every second.
+        if self.conversation != conversation { self.conversation = conversation }
+        if self.statuses != statuses { self.statuses = statuses }
+        if self.isApproving != isApproving { self.isApproving = isApproving }
+        // Claude had the comment and rewrote its line, so it's dealt with. The dot on the line says so.
+        for comment in answeredComments {
+            if case .received = statuses[comment.id] { remove(comment) }
+        }
+    }
+
+    /// Comments on the page that never went to Claude, because no conversation was there.
+    var unsentComments: [PlanComment] {
+        openComments.filter { statuses[$0.id] == nil }
+    }
+
+    func sendComments() {
+        guard let selection, let page else { return }
+        save {
+            for comment in unsentComments { try mailbox.send(comment, on: page, at: selection) }
+        }
+        readMail()
+    }
+
+    /// Claude is between turns or asking, and has had every comment.
+    var canApprove: Bool {
+        guard let conversation, conversation.state == .asking || conversation.state == .idle, !isApproving else { return false }
+        return unsentComments.isEmpty && !statuses.values.contains(.sent)
+    }
+
+    func approve() {
+        guard let selection, let entry else { return }
+        save { try mailbox.approve(selection, as: entry.text) }
+        readMail()
     }
 
     /// Puts every open comment on the clipboard as one message to paste into Claude.

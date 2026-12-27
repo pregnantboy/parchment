@@ -1,3 +1,4 @@
+import ParchmentAgent
 import SwiftUI
 
 /// The bar above a plan. It stands in for the window's own title bar, so it also drags the window.
@@ -20,7 +21,7 @@ struct PlanToolbar: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(entry.name)
                         .font(.system(size: 15, weight: .bold))
-                    Text(entry.project)
+                    Text(subtitle(entry))
                         .font(.system(size: 12))
                         .foregroundStyle(Color.softSecondary)
                 }
@@ -54,7 +55,10 @@ struct PlanToolbar: View {
     /// Whole words where they fit, else symbols with a count.
     private var reviewButtons: some View {
         let changes = model.changedLines.count
-        let comments = model.openComments.count
+        let isLinked = model.conversation != nil
+        let comments = isLinked ? model.unsentComments.count : model.openComments.count
+        let verb = isLinked ? "Send" : "Copy"
+        let title = comments == 1 ? "\(verb) Comment" : "\(verb) \(comments) Comments"
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) {
                 if changes == 0 && comments == 0 {
@@ -66,7 +70,7 @@ struct PlanToolbar: View {
                     changedButton { Text("\(changes) Changed") }
                 }
                 if comments > 0 {
-                    copyButton { Text(comments == 1 ? "Copy Comment" : "Copy \(comments) Comments") }
+                    commentsButton(isLinked) { Text(title) }
                 }
             }
             .fixedSize()
@@ -83,13 +87,13 @@ struct PlanToolbar: View {
                     .accessibilityLabel("\(changes) Changed")
                 }
                 if comments > 0 {
-                    copyButton {
+                    commentsButton(isLinked) {
                         HStack(spacing: 5) {
-                            Image(systemName: "doc.on.doc")
+                            Image(systemName: isLinked ? "paperplane" : "doc.on.doc")
                             Text(comments, format: .number)
                         }
                     }
-                    .accessibilityLabel(comments == 1 ? "Copy Comment" : "Copy \(comments) Comments")
+                    .accessibilityLabel(title)
                 }
             }
             .fixedSize()
@@ -102,9 +106,29 @@ struct PlanToolbar: View {
             .help("Go to the first line Claude changed")
     }
 
-    private func copyButton(@ViewBuilder label: () -> some View) -> some View {
-        CopyButton(height: 34, copy: model.copyComments, label: label)
-            .help("Copy your comments to paste into Claude")
+    /// New comments go to Claude by themselves. These were written while no conversation had the page.
+    @ViewBuilder
+    private func commentsButton(_ isLinked: Bool, @ViewBuilder label: () -> some View) -> some View {
+        if isLinked {
+            Button(action: model.sendComments, label: label)
+                .buttonStyle(SoftButtonStyle(height: 34))
+                .help("Send your comments to Claude")
+        } else {
+            CopyButton(height: 34, copy: model.copyComments, label: label)
+                .help("Copy your comments to paste into Claude")
+        }
+    }
+
+    /// The project, and what the conversation behind the page is up to.
+    private func subtitle(_ entry: PageLibrary.Entry) -> String {
+        let claude: String? = switch model.conversation?.state {
+        case .asking: "Claude is waiting for you"
+        case .working: "Claude is working"
+        case .idle: "Claude is listening"
+        case .stopped: "Claude was stopped"
+        case .ended, nil: nil
+        }
+        return [entry.project, claude].compactMap(\.self).joined(separator: " \u{00B7} ")
     }
 
     private var moreMenu: some View {
@@ -121,13 +145,23 @@ struct PlanToolbar: View {
         .help("More")
     }
 
-    /// Nothing carries an approval to Claude yet, so the button is only in its place.
     private var approveButton: some View {
-        Button("Approve") {}
+        Button(model.isApproving ? "Approved" : "Approve", action: model.approve)
             .buttonStyle(SoftButtonStyle(isProminent: true, height: 34))
             .fixedSize()
-            .disabled(true)
-            .help("Approve the plan in the terminal for now")
+            .disabled(!model.canApprove)
+            .help(approveHelp)
+    }
+
+    private var approveHelp: String {
+        if model.canApprove { return "Tell Claude to build this plan" }
+        if model.isApproving { return "Claude picks this up in a moment" }
+        return switch model.conversation?.state {
+        case nil, .ended: "No Claude Code conversation has this page. Run /parchment:start in one."
+        case .stopped: "Claude was stopped. Write to it in the terminal first."
+        case .working: "Claude is still working on the plan"
+        case .asking, .idle: "Claude hasn\u{2019}t had all your comments yet"
+        }
     }
 
     private func iconButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {

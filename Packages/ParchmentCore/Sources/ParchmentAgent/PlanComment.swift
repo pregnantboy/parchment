@@ -55,15 +55,7 @@ public struct PlanComment: Codable, Hashable, Identifiable, Sendable {
         let placed = comments
             .compactMap { comment in comment.line(in: page).map { (line: $0, comment: comment) } }
             .sorted { order(of: $0.line) < order(of: $1.line) }
-        let numbers = page.stepNumbers
-        let lines = placed.map { line, comment in
-            let place = switch line {
-            case .step(let index): numbers[index].map { "Step \($0)" } ?? "Sub-step"
-            case .option: "Option"
-            case .cell(let option, let criterion): "\(page.approach?.options[option].name ?? ""), \(page.approach?.criteria[criterion] ?? "")"
-            }
-            return "- \(place), \"\(comment.quote)\": \(comment.text)"
-        }
+        let lines = placed.map { "- " + $0.comment.described(in: page) }
         return """
         My comments on the plan in \(path):
 
@@ -71,6 +63,17 @@ public struct PlanComment: Codable, Hashable, Identifiable, Sendable {
 
         Take them one at a time and change the page as you go.
         """
+    }
+
+    /// The line it is about, then what it says, like `Step 3, "Send edits in batches": Why?`
+    func described(in page: FeaturePage) -> String {
+        let place: String? = switch line(in: page) {
+        case .step(let index): page.stepNumbers[index].map { "Step \($0)" } ?? "Sub-step"
+        case .option: "Option"
+        case .cell(let option, let criterion): page.approach.map { "\($0.options[option].name), \($0.criteria[criterion])" }
+        case nil: nil
+        }
+        return "\(place.map { $0 + ", " } ?? "")\"\(quote)\": \(text)"
     }
 
     private static func order(of line: FeaturePage.Line) -> (Int, Int, Int) {
@@ -89,7 +92,7 @@ public struct CommentStore: Sendable {
     private var comments: [String: [PlanComment]]
 
     public static func file(home: URL) -> URL {
-        HookInstaller.supportDirectory(home: home).appendingPathComponent("comments.json")
+        ClaudePlugin.supportFolder(home: home).appendingPathComponent("comments.json")
     }
 
     public init(file: URL) {

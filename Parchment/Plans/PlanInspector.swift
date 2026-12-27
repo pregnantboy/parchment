@@ -47,7 +47,7 @@ struct PlanInspector: View {
             field("Option", name)
         }
         ForEach(model.comments(on: line)) { comment in
-            CommentRow(comment: comment) { model.remove(comment) }
+            CommentRow(comment: comment, status: model.statuses[comment.id]) { model.remove(comment) }
         }
     }
 
@@ -106,6 +106,7 @@ struct PlanInspector: View {
 
 private struct CommentRow: View {
     let comment: PlanComment
+    var status: Mailbox.Status?
     var showsQuote = false
     let remove: () -> Void
 
@@ -120,6 +121,12 @@ private struct CommentRow: View {
                 }
                 Text(comment.text)
                     .textSelection(.enabled)
+                if let progress {
+                    Text(progress)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.softSecondary)
+                        .textSelection(.enabled)
+                }
             }
             Spacer(minLength: 0)
             Button("Remove Comment", systemImage: "xmark", action: remove)
@@ -133,6 +140,15 @@ private struct CommentRow: View {
         }
         .padding(EdgeInsets(top: 9, leading: 12, bottom: 9, trailing: 8))
         .soft(.raisedLow, in: .rect(cornerRadius: 14))
+    }
+
+    /// Claude's answer, or how far the comment has got.
+    private var progress: String? {
+        switch status {
+        case nil: nil
+        case .sent: "Sent"
+        case .received(let reply): reply ?? "Claude has it"
+        }
     }
 }
 

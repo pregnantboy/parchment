@@ -34,6 +34,14 @@ struct PlanList: View {
             .padding(EdgeInsets(top: 0, leading: 11, bottom: 14, trailing: 11))
         }
         .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !ClaudeConnection.shared.isConnected {
+                Button("Connect Claude Code\u{2026}", action: ClaudeConnection.shared.confirmConnect)
+                    .buttonStyle(SoftButtonStyle())
+                    .help("Lets Claude write plans here, and gets your comments and approvals to it")
+                    .padding(12)
+            }
+        }
         .soft(.raised, in: .rect(cornerRadius: 20))
     }
 
