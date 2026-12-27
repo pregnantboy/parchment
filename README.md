@@ -4,7 +4,7 @@ Parchment shows the plans Claude Code is working on as pages you can compare, co
 
 It reads the feature pages Claude keeps in `~/Parchment/<project>/<feature>.md`: one Markdown file per feature, with `## Approach`, `## Steps`, `## Decisions` and `## Handoff` under a title and a one-line quote that says why.
 
-- **Before the first step starts**, the page compares the options, with the picked one lifted off the page and whatever rules an option out marked with a cross. Click any option, fact or step to comment on it. Lines Claude rewrites while the page is open get a coral dot until you click them.
+- **Before the first step starts**, the page compares the options, with the picked one lifted off the page and whatever rules an option out marked with a cross. Click any option, fact or step to comment right under it. Lines Claude rewrites while the page is open get a coral dot until you click them.
 - **Once work starts**, it shows the step under way, what waits on you, what comes next and what was decided. The plan folds away, and the handoff notes stay hidden until you ask for them.
 
 Parchment never changes a page: comment, and Claude rewrites it. While the folder is empty, **Add Sample Plans** puts three made-up ones in it to try.
