@@ -5,7 +5,7 @@ import SwiftUI
 struct StepList: View {
     let model: PlansModel
     let page: FeaturePage
-    /// While the plan is under review, clicking a step opens its comment box.
+    /// Until the work is finished, clicking a step opens its comment box.
     let isCommentable: Bool
 
     var body: some View {
@@ -13,12 +13,12 @@ struct StepList: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(page.steps.indices, id: \.self) { index in
                 StepRow(model: model, step: page.steps[index], index: index, number: numbers[index], isCommentable: isCommentable)
-                    .padding(.leading, numbers[index] == nil ? 36 : 0)
+                    .padding(.leading, numbers[index] == nil ? PlanLayout.textInset : 0)
                     .id(FeaturePage.Line.step(index))
             }
         }
-        // The marks line up with the text above, and the hover color reaches past them.
-        .padding(.horizontal, -6)
+        // The first row's own padding would add to the space under the heading.
+        .padding(.top, -4)
     }
 }
 
@@ -35,49 +35,61 @@ private struct StepRow: View {
     private var isOpen: Bool { isCommentable && model.openLine == line }
 
     var body: some View {
-        if isCommentable {
-            Button {
-                model.toggle(line)
-            } label: {
+        VStack(alignment: .leading, spacing: 0) {
+            if isCommentable {
+                Button {
+                    model.toggle(line)
+                } label: {
+                    row
+                }
+                .buttonStyle(.plain)
+                .onHover { isHovering = $0 }
+                .accessibilityAddTraits(isOpen ? .isSelected : [])
+            } else {
                 row
+                    .accessibilityElement(children: .combine)
             }
-            .buttonStyle(.plain)
-            .onHover { isHovering = $0 }
-            .accessibilityAddTraits(isOpen ? .isSelected : [])
-        } else {
-            row
-                .accessibilityElement(children: .combine)
+            if isOpen {
+                LineThread(model: model, page: page, line: line)
+                    .padding(EdgeInsets(top: 6, leading: PlanLayout.textInset, bottom: 18, trailing: 0))
+            }
         }
+        .background {
+            if isOpen {
+                SoftFill(depth: .raised, shape: .rect(cornerRadius: 18))
+                    .padding(.horizontal, -PlanLayout.bleed)
+            }
+        }
+        .padding(.vertical, isOpen ? 8 : 0)
     }
 
     private var row: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: PlanLayout.textInset - PlanLayout.mark) {
             StepMark(state: step.taskState ?? .open, number: number, isSelected: isOpen)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 PlanLineText(model: model, line: line, text: step.title)
-                    .font(.system(size: 14))
+                    .font(.system(size: 14, weight: isOpen ? .semibold : .regular))
                     .foregroundStyle(step.isChecked ? Color.softSecondary : Color.softInk)
-                if isCommentable {
+                if !isOpen {
                     ForEach(model.comments(on: line)) { comment in
                         Text(comment.text)
-                            .font(.system(size: 12))
                             .foregroundStyle(Color.softSecondary)
                     }
                 }
             }
             .multilineTextAlignment(.leading)
-            .padding(.top, 3)
+            .padding(.top, 3.5)
             Spacer(minLength: 0)
         }
-        .padding(EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 10))
+        .padding(.vertical, isOpen ? 16 : 7)
         .background {
-            if isOpen {
-                SoftFill(depth: .raisedLow, shape: .rect(cornerRadius: 14))
-            } else if isHovering {
-                RoundedRectangle(cornerRadius: 14).fill(Color.softHover)
+            if isHovering && !isOpen {
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color.softHover)
+                    .padding(.horizontal, -8)
             }
         }
-        .contentShape(.rect(cornerRadius: 14))
+        .contentShape(.rect)
     }
 }
 
@@ -86,7 +98,7 @@ struct StepMark: View {
     let state: TaskState
     let number: Int?
     var isSelected = false
-    var size = 24.0
+    var size = PlanLayout.mark
 
     private var isFilled: Bool { isSelected || state == .inProgress || state == .blocked }
 

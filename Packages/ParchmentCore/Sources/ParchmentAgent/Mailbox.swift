@@ -55,7 +55,7 @@ public struct Mailbox: Sendable {
     /// - Parameter pages: `~/Parchment`.
     public init(folder: URL, pages: URL) {
         self.folder = folder
-        self.pages = pages.resolvingSymlinksInPath()
+        self.pages = pages
     }
 
     public static func folder(home: URL) -> URL {
@@ -67,7 +67,7 @@ public struct Mailbox: Sendable {
     /// The conversation to talk to about a page: the one asking about it, else the latest that is
     /// still open.
     public func conversation(on page: URL) -> Conversation? {
-        let path = page.resolvingSymlinksInPath().path
+        let path = Self.realPath(page)
         let sessions = files(in: folder.appendingPathComponent("sessions")).compactMap { decode(Session.self, at: $0) }
             .filter { $0.page == path && $0.state != .ended && Self.isRunning($0.pid) }
         let best = sessions.max { ($0.state == .asking ? 1 : 0, $0.at) < ($1.state == .asking ? 1 : 0, $1.at) }
@@ -112,8 +112,8 @@ public struct Mailbox: Sendable {
 
     /// One folder per page, named by its place in `~/Parchment`.
     private func box(_ name: String, _ page: URL) -> URL {
-        let path = page.resolvingSymlinksInPath().path
-        let place = path.hasPrefix(pages.path + "/") ? String(path.dropFirst(pages.path.count + 1)) : path
+        let path = Self.realPath(page), root = Self.realPath(pages) + "/"
+        let place = path.hasPrefix(root) ? String(path.dropFirst(root.count)) : path
         return folder.appendingPathComponent(name).appendingPathComponent(place.replacingOccurrences(of: "/", with: "~"), isDirectory: true)
     }
 
@@ -134,6 +134,19 @@ public struct Mailbox: Sendable {
 
     private func decode<T: Decodable>(_ type: T.Type, at url: URL) -> T? {
         (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(type, from: $0) }
+    }
+
+    /// The path as `page.py` writes it. Foundation's own way leaves out a leading `/private` on a
+    /// Mac, and Python's doesn't. A page that is gone still has its folder's path.
+    private static func realPath(_ url: URL) -> String {
+        if let path = resolved(url.path) { return path }
+        return (resolved(url.deletingLastPathComponent().path) ?? url.deletingLastPathComponent().path) + "/" + url.lastPathComponent
+    }
+
+    private static func resolved(_ path: String) -> String? {
+        guard let real = realpath(path, nil) else { return nil }
+        defer { free(real) }
+        return String(cString: real)
     }
 
     /// Whether the terminal's claude is still there. One that crashed never said it ended.

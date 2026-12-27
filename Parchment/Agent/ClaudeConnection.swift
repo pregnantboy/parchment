@@ -10,6 +10,30 @@ final class ClaudeConnection {
     private(set) var isConnected = false
     /// Whether an earlier Parchment's hook is still there. Connecting takes it out, and so does disconnecting.
     private(set) var hasOldHook = false
+    /// What the window asks or says about the connection.
+    var sheet: Sheet?
+
+    enum Sheet: Identifiable {
+        case connect(Changes)
+        case connected
+        case disconnect
+        case problem(Problem)
+
+        /// One sheet for all of them, so going from asking to done doesn't close and open it.
+        var id: Int { 0 }
+    }
+
+    /// What connecting changes besides adding the plugin.
+    struct Changes {
+        var takesOutOldHook: Bool
+        /// Other copies of the plugin, by their names in Claude Code.
+        var turnsOff: [String]
+    }
+
+    struct Problem {
+        var title: String
+        var text: String
+    }
 
     @ObservationIgnored private let plugin: ClaudePlugin?
 
@@ -33,61 +57,49 @@ final class ClaudeConnection {
         if hasOldHook != hasHook { hasOldHook = hasHook }
     }
 
-    // MARK: The dialogs. Each says what changes before changing it.
+    // MARK: Asking first
 
     func confirmConnect() {
         guard let plugin else { return }
         guard Self.hasPython else {
-            return show("Parchment needs Apple\u{2019}s command line tools.", "Run xcode-select --install in Terminal, then connect again.")
+            sheet = .problem(Problem(title: "Apple\u{2019}s command line tools are missing", text: "Run xcode-select --install in Terminal, then connect again."))
+            return
         }
-        var changes = ["Adds the plugin to ~/.claude/skills/parchment: one skill, /parchment:start, and the hooks that carry your comments and approvals."]
-        if plugin.hasOldHook {
-            changes.append("Takes out the hook and note an earlier Parchment added.")
-        }
-        if !plugin.otherCopies.isEmpty {
-            changes.append("Turns off \(plugin.otherCopies.joined(separator: ", ")), which it replaces.")
-        }
-        let details = changes.map { "\u{2022} " + $0 }.joined(separator: "\n") + "\n\nIt does nothing in a conversation until you run /parchment:start there."
-        guard ask("Connect Parchment to Claude Code?", details, action: "Connect") else { return }
-        change("connect to") { try plugin.install() }
-        if isConnected {
-            show("Connected", "Conversations that are already open need /reload-plugins first.\n\nThen run /parchment:start in one.")
-        }
+        sheet = .connect(Changes(takesOutOldHook: plugin.hasOldHook, turnsOff: plugin.otherCopies))
     }
 
     func confirmDisconnect() {
-        guard let plugin else { return }
-        guard ask("Disconnect Parchment from Claude Code?", "This removes everything Parchment added to Claude Code. Your pages and comments stay.", action: "Disconnect") else { return }
-        change("disconnect from") { try plugin.remove() }
+        if plugin != nil { sheet = .disconnect }
     }
 
-    private func change(_ verb: String, _ body: () throws -> Void) {
+    // MARK: Doing it
+
+    func connect() {
+        change("connect to", then: .connected) { try plugin?.install() }
+    }
+
+    func disconnect() {
+        change("disconnect from", then: nil) { try plugin?.remove() }
+    }
+
+    func copy(_ command: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(command, forType: .string)
+    }
+
+    private func change(_ verb: String, then next: Sheet?, _ body: () throws -> Void) {
+        let title = "Parchment couldn\u{2019}t \(verb) Claude Code"
         do {
             try body()
+            sheet = next
         } catch ClaudePlugin.Failure.unreadableSettings {
-            show("Parchment couldn\u{2019}t \(verb) Claude Code.", "~/.claude/settings.json isn\u{2019}t valid JSON, so Parchment left it alone. Fix the file and try again.")
+            sheet = .problem(Problem(title: title, text: "~/.claude/settings.json isn\u{2019}t valid JSON, so Parchment left it alone. Fix the file and try again."))
         } catch ClaudePlugin.Failure.folderTaken {
-            show("Parchment couldn\u{2019}t \(verb) Claude Code.", "There is already something else in ~/.claude/skills/parchment. Move it away and try again.")
+            sheet = .problem(Problem(title: title, text: "There is already something else in ~/.claude/skills/parchment. Move it away and try again."))
         } catch {
-            show("Parchment couldn\u{2019}t \(verb) Claude Code.", error.localizedDescription)
+            sheet = .problem(Problem(title: title, text: error.localizedDescription))
         }
         refresh()
-    }
-
-    private func ask(_ title: String, _ text: String, action: String) -> Bool {
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = text
-        alert.addButton(withTitle: action)
-        alert.addButton(withTitle: "Cancel")
-        return alert.runModal() == .alertFirstButtonReturn
-    }
-
-    private func show(_ title: String, _ text: String) {
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = text
-        alert.runModal()
     }
 
     /// The hooks run on the Python in Apple's command line tools. Without those, calling it puts

@@ -23,15 +23,22 @@ struct ParchmentApp: App {
 /// Parchment > Connect to Claude Code, or Disconnect.
 private struct ClaudeCommands: Commands {
     private let connection = ClaudeConnection.shared
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
             if !connection.isConnected {
-                Button("Connect to Claude Code\u{2026}", action: connection.confirmConnect)
+                Button("Connect to Claude Code\u{2026}", action: { ask(connection.confirmConnect) })
             }
             if connection.isConnected || connection.hasOldHook {
-                Button("Disconnect from Claude Code\u{2026}", action: connection.confirmDisconnect)
+                Button("Disconnect from Claude Code\u{2026}", action: { ask(connection.confirmDisconnect) })
             }
         }
+    }
+
+    /// The question shows on the window, which may be closed.
+    private func ask(_ question: () -> Void) {
+        openWindow(id: PlansWindow.id)
+        question()
     }
 }

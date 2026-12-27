@@ -8,121 +8,226 @@ struct PlanPage: View {
     let model: PlansModel
     let entry: PageLibrary.Entry
 
-    @State private var width = 600.0
+    @State private var width = PlanLayout.column
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let page = entry.page
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    if let why = page.why {
-                        Text(why)
-                            .font(.system(size: 14))
-                            .textSelection(.enabled)
-                    }
+                VStack(alignment: .leading, spacing: 40) {
+                    header(page)
                     if page.isUnderReview {
                         review(page)
                     } else {
                         progress(page)
                     }
+                    PageNotes(model: model, page: page)
                 }
-                .frame(maxWidth: 860, alignment: .leading)
+                .frame(maxWidth: PlanLayout.column, alignment: .leading)
+                .onGeometryChange(for: Double.self) { proxy in
+                    Double(proxy.size.width)
+                } action: { newWidth in
+                    width = newWidth
+                }
                 .frame(maxWidth: .infinity)
-                .padding(EdgeInsets(top: 10, leading: 22, bottom: 36, trailing: 22))
+                .padding(EdgeInsets(top: 20, leading: PlanLayout.sidePadding, bottom: 56, trailing: PlanLayout.sidePadding))
+                .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: model.openLine)
             }
             .scrollBounceBehavior(.basedOnSize)
+            // Text fades out under the bar instead of being cut off by it.
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 16)
+                    Color.black
+                }
+            }
             .onChange(of: model.jumpTarget) { _, line in
                 guard let line else { return }
                 withAnimation(reduceMotion ? nil : .snappy) { proxy.scrollTo(line, anchor: .center) }
                 model.jumpTarget = nil
             }
+            .task(id: model.openLine) {
+                // A line near the bottom opens its comment box out of sight.
+                guard model.openLine != nil, (try? await Task.sleep(for: .milliseconds(260))) != nil else { return }
+                withAnimation(reduceMotion ? nil : .snappy) { proxy.scrollTo(LineThread.id) }
+            }
         }
-        .onGeometryChange(for: Double.self) { proxy in
-            Double(proxy.size.width)
-        } action: { newWidth in
-            width = min(newWidth, 904) - 44
+    }
+
+    private func header(_ page: FeaturePage) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(entry.name)
+                .font(.system(size: 28, weight: .bold))
+                .accessibilityAddTraits(.isHeader)
+            if let why = page.why {
+                Text(why)
+                    .font(.system(size: 15))
+                    .foregroundStyle(Color.softSecondary)
+                    .lineSpacing(3)
+                    .frame(maxWidth: 600, alignment: .leading)
+            }
+            if let state = model.conversation?.state {
+                ClaudeState(state: state)
+                    .padding(.top, 8)
+            }
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .textSelection(.enabled)
     }
 
     @ViewBuilder
     private func review(_ page: FeaturePage) -> some View {
+        let hint = model.openComments.isEmpty && model.openLine == nil ? "Click a line to comment" : nil
         if let approach = page.approach {
-            section(approach.question ?? "Approach") {
+            PageSection(title: approach.question ?? "Approach", hint: hint) {
                 if !approach.options.isEmpty {
                     ApproachTable(model: model, approach: approach, width: width)
                 }
                 if let note = approach.note {
                     Text(note)
                         .foregroundStyle(Color.softSecondary)
+                        .lineSpacing(3)
                         .textSelection(.enabled)
                 }
             }
         }
-        section("Steps") {
-            StepList(model: model, page: page, isCommentable: true)
+        if !page.steps.isEmpty {
+            PageSection(title: "Steps", hint: page.approach == nil ? hint : nil) {
+                StepList(model: model, page: page, isCommentable: true)
+            }
         }
     }
 
     @ViewBuilder
     private func progress(_ page: FeaturePage) -> some View {
         if !page.steps.isEmpty {
-            ProgressCard(page: page)
+            ProgressCard(page: page, width: width)
         }
         if !page.decisionsWithApproach.isEmpty {
-            section("Decisions") {
-                DecisionTiles(decisions: page.decisionsWithApproach)
+            PageSection(title: "Decisions") {
+                DecisionList(decisions: page.decisionsWithApproach, isWide: width >= 520)
             }
         }
         if !page.steps.isEmpty {
-            Fold(title: "Plan", detail: page.status == .finished ? nil : "\(page.doneCount) of \(page.stepCount)") {
-                StepList(model: model, page: page, isCommentable: false)
+            let isFinished = page.status == .finished
+            Fold(title: "Plan", detail: isFinished ? nil : "\(page.doneCount) of \(page.stepCount)") {
+                StepList(model: model, page: page, isCommentable: !isFinished)
             }
-        }
-    }
-
-    private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).softHeading()
-            content()
         }
     }
 }
 
+/// What the conversation behind the page is up to.
+private struct ClaudeState: View {
+    let state: Mailbox.Conversation.State
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(state == .asking ? AnyShapeStyle(LinearGradient.softCoral) : AnyShapeStyle(Color.softFill))
+                .frame(width: 8, height: 8)
+            Text(words)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(state == .asking ? Color.softAccent : Color.softSecondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var words: String {
+        switch state {
+        case .asking: "Claude is waiting for you"
+        case .working: "Claude is working"
+        case .idle: "Claude is listening"
+        case .stopped: "Claude was stopped"
+        case .ended: "Claude is gone"
+        }
+    }
+}
+
+struct PageSection<Content: View>: View {
+    let title: String
+    var hint: String?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                PageHeading(title)
+                if let hint {
+                    Spacer(minLength: 0)
+                    Text(hint)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.softSecondary)
+                        .lineLimit(1)
+                }
+            }
+            content
+        }
+    }
+}
+
+private struct PageHeading: View {
+    let title: String
+
+    init(_ title: String) {
+        self.title = title
+    }
+
+    var body: some View {
+        Text(title)
+            .font(.system(size: 15, weight: .semibold))
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// A heading that shows what is under it on a click.
-struct Fold<Content: View>: View {
+struct Fold<Content: View, Accessory: View>: View {
     let title: String
     var detail: String?
     @ViewBuilder let content: () -> Content
+    @ViewBuilder var accessory: () -> Accessory
 
     @State private var isOpen = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button {
-                isOpen.toggle()
-            } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .rotationEffect(.degrees(isOpen ? 90 : 0))
-                        .foregroundStyle(Color.softSecondary)
-                    Text(title)
-                        .fontWeight(.medium)
-                    if let detail {
-                        Text(detail)
-                            .monospacedDigit()
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                Button {
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { isOpen.toggle() }
+                } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        PageHeading(title)
+                        if let detail {
+                            Text(detail)
+                                .monospacedDigit()
+                                .foregroundStyle(Color.softSecondary)
+                        }
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .bold))
+                            .rotationEffect(.degrees(isOpen ? 90 : 0))
                             .foregroundStyle(Color.softSecondary)
                     }
+                    .frame(minHeight: 28)
+                    .contentShape(.rect)
                 }
-                .frame(minHeight: 26)
-                .contentShape(.rect)
+                .buttonStyle(.plain)
+                .accessibilityValue(isOpen ? "Shown" : "Hidden")
+                Spacer(minLength: 0)
+                accessory()
             }
-            .buttonStyle(.plain)
-            .accessibilityValue(isOpen ? "Shown" : "Hidden")
             if isOpen {
                 content()
             }
         }
+    }
+}
+
+extension Fold where Accessory == EmptyView {
+    init(title: String, detail: String? = nil, @ViewBuilder content: @escaping () -> Content) {
+        self.init(title: title, detail: detail, content: content) { EmptyView() }
     }
 }

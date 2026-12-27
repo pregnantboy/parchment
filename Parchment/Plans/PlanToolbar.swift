@@ -3,53 +3,59 @@ import SwiftUI
 
 /// The bar above a plan. It stands in for the window's own title bar, so it also drags the window.
 struct PlanToolbar: View {
-    static let height = 58.0
-
     let model: PlansModel
-    let leadingInset: Double
-    let isListShown: Bool
-    let isInspectorShown: Bool
-    let toggleList: () -> Void
-    let toggleInspector: () -> Void
+    /// Brings out the list, while it's hidden.
+    let showList: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 12) {
-            if !model.library.entries.isEmpty {
-                iconButton(isListShown ? "Hide Plans" : "Show Plans", symbol: "sidebar.left", action: toggleList)
+            if let showList {
+                Button("Show Plans", systemImage: "sidebar.left", action: showList)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(SoftIconStyle())
+                    .help("Show Plans")
             }
             if let entry = model.entry {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(entry.name)
-                        .font(.system(size: 15, weight: .bold))
-                    Text(subtitle(entry))
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.softSecondary)
-                }
-                .lineLimit(1)
-                .layoutPriority(1)
-                .accessibilityElement(children: .combine)
+                place(entry)
                 Spacer(minLength: 0)
-                if entry.page.isUnderReview {
+                if entry.page.isUnderReview || !model.openComments.isEmpty {
                     reviewButtons
                 }
                 moreMenu
                 if entry.page.isUnderReview {
                     approveButton
                 }
-                iconButton(isInspectorShown ? "Hide Inspector" : "Show Inspector", symbol: "sidebar.right", action: toggleInspector)
             } else {
                 Spacer(minLength: 0)
             }
         }
-        .padding(.leading, leadingInset)
-        .padding(.trailing, 14)
-        .frame(height: Self.height)
+        .padding(.leading, showList == nil ? PlanLayout.sidePadding - PlanLayout.panelInset : PlanLayout.windowButtonsLeading + PlanLayout.windowButtonsWidth + 10)
+        .padding(.trailing, 20)
+        .frame(height: PlanLayout.barHeight)
         .background {
             Color.clear
                 .contentShape(.rect)
                 .gesture(WindowDragGesture())
                 .allowsWindowActivationEvents()
         }
+    }
+
+    /// Project, then plan. The project goes first where there's no room for both.
+    private func place(_ entry: PageLibrary.Entry) -> some View {
+        let name = Text(entry.name).fontWeight(.medium)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                Text(entry.project)
+                    .foregroundStyle(Color.softSecondary)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Color.softFaint)
+                name
+            }
+            name
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
     }
 
     /// Whole words where they fit, else symbols with a count.
@@ -61,11 +67,6 @@ struct PlanToolbar: View {
         let title = comments == 1 ? "\(verb) Comment" : "\(verb) \(comments) Comments"
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) {
-                if changes == 0 && comments == 0 {
-                    Text("Click a line to comment")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.softSecondary)
-                }
                 if changes > 0 {
                     changedButton { Text("\(changes) Changed") }
                 }
@@ -98,11 +99,12 @@ struct PlanToolbar: View {
             }
             .fixedSize()
         }
+        .layoutPriority(1)
     }
 
     private func changedButton(@ViewBuilder label: () -> some View) -> some View {
         Button(action: model.jumpToChange, label: label)
-            .buttonStyle(SoftButtonStyle(height: 34))
+            .buttonStyle(SoftButtonStyle(height: 32))
             .help("Go to the first line Claude changed")
     }
 
@@ -111,24 +113,12 @@ struct PlanToolbar: View {
     private func commentsButton(_ isLinked: Bool, @ViewBuilder label: () -> some View) -> some View {
         if isLinked {
             Button(action: model.sendComments, label: label)
-                .buttonStyle(SoftButtonStyle(height: 34))
+                .buttonStyle(SoftButtonStyle(height: 32))
                 .help("Send your comments to Claude")
         } else {
-            CopyButton(height: 34, copy: model.copyComments, label: label)
+            CopyButton(height: 32, copy: model.copyComments, label: label)
                 .help("Copy your comments to paste into Claude")
         }
-    }
-
-    /// The project, and what the conversation behind the page is up to.
-    private func subtitle(_ entry: PageLibrary.Entry) -> String {
-        let claude: String? = switch model.conversation?.state {
-        case .asking: "Claude is waiting for you"
-        case .working: "Claude is working"
-        case .idle: "Claude is listening"
-        case .stopped: "Claude was stopped"
-        case .ended, nil: nil
-        }
-        return [entry.project, claude].compactMap(\.self).joined(separator: " \u{00B7} ")
     }
 
     private var moreMenu: some View {
@@ -139,7 +129,7 @@ struct PlanToolbar: View {
                 .labelStyle(.iconOnly)
         }
         .menuStyle(.button)
-        .buttonStyle(SoftButtonStyle(height: 34, sidePadding: 0))
+        .buttonStyle(SoftIconStyle())
         .menuIndicator(.hidden)
         .fixedSize()
         .help("More")
@@ -147,7 +137,7 @@ struct PlanToolbar: View {
 
     private var approveButton: some View {
         Button(model.isApproving ? "Approved" : "Approve", action: model.approve)
-            .buttonStyle(SoftButtonStyle(isProminent: true, height: 34))
+            .buttonStyle(SoftButtonStyle(isProminent: true, height: 32, sidePadding: 16))
             .fixedSize()
             .disabled(!model.canApprove)
             .help(approveHelp)
@@ -162,13 +152,6 @@ struct PlanToolbar: View {
         case .working: "Claude is still working on the plan"
         case .asking, .idle: "Claude hasn\u{2019}t had all your comments yet"
         }
-    }
-
-    private func iconButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
-        Button(title, systemImage: symbol, action: action)
-            .labelStyle(.iconOnly)
-            .buttonStyle(SoftButtonStyle(height: 34, sidePadding: 0))
-            .help(title)
     }
 }
 

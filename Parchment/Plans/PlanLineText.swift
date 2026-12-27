@@ -12,6 +12,8 @@ struct PlanLineText: View {
         let isChanged = model.changedLines.contains(line)
         let comments = model.comments(on: line).count
         HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(text)
+                .fixedSize(horizontal: false, vertical: true)
             if isChanged {
                 Circle()
                     .fill(LinearGradient.softCoral)
@@ -19,8 +21,6 @@ struct PlanLineText: View {
                     .accessibilityLabel("Changed")
                     .transition(.opacity)
             }
-            Text(text)
-                .fixedSize(horizontal: false, vertical: true)
             if comments > 0 {
                 Image(systemName: "text.bubble.fill")
                     .font(.system(size: 11))
