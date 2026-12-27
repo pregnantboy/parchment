@@ -12,7 +12,7 @@ struct StepList: View {
         let numbers = page.stepNumbers
         VStack(alignment: .leading, spacing: 0) {
             ForEach(page.steps.indices, id: \.self) { index in
-                StepRow(model: model, step: page.steps[index], index: index, number: numbers[index], isCommentable: isCommentable)
+                StepRow(model: model, page: page, step: page.steps[index], index: index, number: numbers[index], isCommentable: isCommentable)
                     .padding(.leading, numbers[index] == nil ? PlanLayout.textInset : 0)
                     .id(FeaturePage.Line.step(index))
             }
@@ -24,6 +24,7 @@ struct StepList: View {
 
 private struct StepRow: View {
     let model: PlansModel
+    let page: FeaturePage
     let step: PlanStep
     let index: Int
     let number: Int?
