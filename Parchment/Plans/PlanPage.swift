@@ -12,39 +12,15 @@ struct PlanPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let page = entry.page
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 40) {
-                    header(page)
-                    if page.isUnderReview {
-                        review(page)
-                    } else {
-                        progress(page)
-                    }
-                    PageNotes(model: model, page: page)
-                }
-                .frame(maxWidth: PlanLayout.column, alignment: .leading)
-                .frame(maxWidth: .infinity)
-                .padding(EdgeInsets(top: 20, leading: PlanLayout.sidePadding, bottom: 16, trailing: PlanLayout.sidePadding))
-                .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: model.openLine)
+                parts
+                    .padding(EdgeInsets(top: 20, leading: PlanLayout.sidePadding, bottom: 16, trailing: PlanLayout.sidePadding))
+                    .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: model.openLine)
             }
             .scrollBounceBehavior(.basedOnSize)
             // What is scrolled to stops short of the window's edge.
             .safeAreaPadding(.bottom, 40)
-            .onGeometryChange(for: Double.self) { proxy in
-                Double(proxy.size.width)
-            } action: { newWidth in
-                width = min(newWidth - 2 * PlanLayout.sidePadding, PlanLayout.column)
-            }
-            // Text fades out under the bar instead of being cut off by it.
-            .mask {
-                VStack(spacing: 0) {
-                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 16)
-                    Color.black
-                }
-            }
             .onChange(of: model.jumpTarget) { _, line in
                 guard let line else { return }
                 withAnimation(reduceMotion ? nil : .snappy) { proxy.scrollTo(line, anchor: .center) }
@@ -56,6 +32,34 @@ struct PlanPage: View {
                 withAnimation(reduceMotion ? nil : .snappy) { proxy.scrollTo(LineThread.id) }
             }
         }
+        // Text fades out under the bar instead of being cut off by it.
+        .mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 16)
+                Color.black
+            }
+        }
+        .onGeometryChange(for: Double.self) { proxy in
+            Double(proxy.size.width)
+        } action: { newWidth in
+            width = min(newWidth - 2 * PlanLayout.sidePadding, PlanLayout.column)
+        }
+    }
+
+    private var parts: some View {
+        let page = entry.page
+        return VStack(alignment: .leading, spacing: 40) {
+            header(page)
+            if page.isUnderReview {
+                review(page)
+            } else {
+                progress(page)
+            }
+            PageNotes(model: model, page: page)
+        }
+        .frame(maxWidth: PlanLayout.column, alignment: .leading)
+        .frame(maxWidth: .infinity)
     }
 
     /// Changes with the open line and with each comment on it.
