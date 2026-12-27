@@ -1,3 +1,4 @@
+import AppKit
 import ParchmentAgent
 import ParchmentCore
 import SwiftUI
@@ -163,7 +164,7 @@ private struct NotesPart: View {
     }
 }
 
-/// Return adds the comment, Option-Return starts a new line, Escape closes.
+/// Return adds the comment, Shift-Return starts a new line, Escape closes.
 private struct CommentBox: View {
     @Bindable var model: PlansModel
     let suggestions: [String]
@@ -187,6 +188,12 @@ private struct CommentBox: View {
                     .lineLimit(1...8)
                     .focused($isFocused)
                     .onSubmit(add)
+                    .onKeyPress(keys: [.return]) { press in
+                        // A field only knows Option-Return as a new line. Most people try Shift-Return first.
+                        guard press.modifiers.contains(.shift) else { return .ignored }
+                        NSApp.sendAction(#selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), to: nil, from: nil)
+                        return .handled
+                    }
                     .padding(.vertical, 6)
                 Button("Add Comment", systemImage: "arrow.up", action: add)
                     .labelStyle(.iconOnly)
@@ -199,7 +206,7 @@ private struct CommentBox: View {
                     }
                     .contentShape(.circle)
                     .disabled(isEmpty)
-                    .help("Add comment (Return). Option-Return starts a new line.")
+                    .help("Add comment (Return). Shift-Return starts a new line.")
             }
             .padding(EdgeInsets(top: 3, leading: 12, bottom: 3, trailing: 4))
             .soft(.sunk, in: .rect(cornerRadius: 14))

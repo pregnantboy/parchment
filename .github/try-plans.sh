@@ -21,7 +21,7 @@ case "click":
 case "type":
     for c in args[2].utf16 { for d in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: d); var u = c; e?.keyboardSetUnicodeString(stringLength: 1, unicodeString: &u); e?.post(tap: .cghidEventTap); usleep(15_000) } }
 case "key":
-    for d in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(args[2])!, keyDown: d); if args.count > 3 { e?.flags = args[3] == "option" ? .maskAlternate : .maskCommand }; e?.post(tap: .cghidEventTap); usleep(80_000) }
+    for d in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(args[2])!, keyDown: d); e?.flags = args.count > 3 ? (args[3] == "option" ? .maskAlternate : args[3] == "shift" ? .maskShift : .maskCommand) : []; e?.post(tap: .cghidEventTap); usleep(80_000) }
 case "tree", "press":
     print("  trusted:", AXIsProcessTrusted())
     guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "app.parchment.Parchment").first else { exit(0) }
@@ -65,7 +65,7 @@ echo "2. Add Sample Plans"
 press "Add Sample Plans"; sleep 2; find "$HOME/Parchment" -name '*.md'; shot 2-review
 echo "3. Comment on a step"
 press "Send edits in small batches"; shot 3-line
-/tmp/ui type "Can this be simpler?"; sleep 1; /tmp/ui key 36 option; sleep 1; /tmp/ui type "Second line"; sleep 1; shot 3b-two-lines
+/tmp/ui type "Can this be simpler?"; sleep 1; /tmp/ui key 36 option; sleep 1; /tmp/ui type "Second line"; /tmp/ui key 36 shift; sleep 1; /tmp/ui type "Third line"; sleep 1; shot 3b-two-lines
 /tmp/ui key 36; sleep 1; shot 3c-sent; /tmp/ui type "And another"; /tmp/ui key 36; sleep 1; shot 3c2-again
 cat "$HOME/Library/Application Support/Parchment/comments.json"; echo
 press "Read only"; press "Why?"; shot 3d-cell; press "Copy 3 Comments"; pbpaste; echo
