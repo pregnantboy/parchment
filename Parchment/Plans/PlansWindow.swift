@@ -74,7 +74,7 @@ struct PlansWindow: View {
         .font(.system(size: 13))
         .background(Color.softSurface)
         .ignoresSafeArea()
-        .frame(minWidth: 560, minHeight: 420)
+        .frame(minWidth: 600, minHeight: 420)
         .onGeometryChange(for: Double.self) { proxy in
             Double(proxy.size.width)
         } action: { newWidth in
