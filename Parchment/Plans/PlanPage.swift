@@ -8,14 +8,28 @@ struct PlanPage: View {
     let model: PlansModel
     let entry: PageLibrary.Entry
 
-    @State private var width = PlanLayout.column
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        // Measured from outside: the comparison sets its columns by it, and a page that measured
+        // itself would never get narrower again.
+        GeometryReader { geometry in
+            scroller(width: min(geometry.size.width - 2 * PlanLayout.sidePadding, PlanLayout.column))
+        }
+        // Text fades out under the bar instead of being cut off by it.
+        .mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 16)
+                Color.black
+            }
+        }
+    }
+
+    private func scroller(width: Double) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
-                parts
-                    .padding(EdgeInsets(top: 20, leading: PlanLayout.sidePadding, bottom: 16, trailing: PlanLayout.sidePadding))
+                parts(width: width)
                     .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: model.openLine)
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -32,34 +46,22 @@ struct PlanPage: View {
                 withAnimation(reduceMotion ? nil : .snappy) { proxy.scrollTo(LineThread.id) }
             }
         }
-        // Text fades out under the bar instead of being cut off by it.
-        .mask {
-            VStack(spacing: 0) {
-                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 16)
-                Color.black
-            }
-        }
-        .onGeometryChange(for: Double.self) { proxy in
-            Double(proxy.size.width)
-        } action: { newWidth in
-            width = min(newWidth - 2 * PlanLayout.sidePadding, PlanLayout.column)
-        }
     }
 
-    private var parts: some View {
+    private func parts(width: Double) -> some View {
         let page = entry.page
         return VStack(alignment: .leading, spacing: 40) {
             header(page)
             if page.isUnderReview {
-                review(page)
+                review(page, width: width)
             } else {
-                progress(page)
+                progress(page, width: width)
             }
             PageNotes(model: model, page: page)
         }
-        .frame(maxWidth: PlanLayout.column, alignment: .leading)
+        .frame(width: max(width, 0), alignment: .leading)
         .frame(maxWidth: .infinity)
+        .padding(EdgeInsets(top: 20, leading: 0, bottom: 16, trailing: 0))
     }
 
     /// Changes with the open line and with each comment on it.
@@ -89,7 +91,7 @@ struct PlanPage: View {
     }
 
     @ViewBuilder
-    private func review(_ page: FeaturePage) -> some View {
+    private func review(_ page: FeaturePage, width: Double) -> some View {
         let hint = model.openComments.isEmpty && model.openLine == nil ? "Click a line to comment" : nil
         if let approach = page.approach {
             PageSection(title: approach.question ?? "Approach", hint: hint) {
@@ -112,7 +114,7 @@ struct PlanPage: View {
     }
 
     @ViewBuilder
-    private func progress(_ page: FeaturePage) -> some View {
+    private func progress(_ page: FeaturePage, width: Double) -> some View {
         if !page.steps.isEmpty {
             ProgressCard(page: page, width: width)
         }

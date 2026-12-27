@@ -71,6 +71,7 @@ struct ApproachTable: View {
             }
             if let line = openLine(where: { $0.option == option }) {
                 thread(line)
+                    .padding(.top, option == approach.pick ? 10 : 0)
             }
         }
     }
@@ -158,6 +159,7 @@ struct ApproachTable: View {
         return PlanLineButton(model: model, line: line, isPicked: isPicked, vertical: vertical, reach: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 PlanLineText(model: model, line: line, text: cell?.text ?? "")
+                    .fixedSize(horizontal: bar != nil, vertical: false)
                     .fontWeight(isPicked || rulesOut ? .medium : .regular)
                     .foregroundStyle(isPicked || rulesOut ? Color.softInk : Color.softSecondary)
                     .overlay(alignment: .topLeading) {
@@ -216,7 +218,7 @@ private struct ColumnWidths {
         }
         let times = approach.criteria.indices.map { criterion in
             let longest = approach.options.map { $0.cells.indices.contains(criterion) ? $0.cells[criterion].text.count : 0 }.max() ?? 0
-            return approach.durations(for: criterion) == nil ? nil : Double(longest) * 7.2
+            return approach.durations(for: criterion) == nil ? nil : Double(longest) * 7.6
         }
         let wanted = zip(words, times).map { words, time in
             let need = max(words, time.map { $0 + 16 + Self.bar } ?? 0) + CellMetrics.leading + 8

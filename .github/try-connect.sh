@@ -62,8 +62,9 @@ screen() { screencapture -x "shots/$1.png"; sips -s format jpeg -s formatOptions
 alert() { osascript -e 'tell application "System Events" to tell process "Parchment" to get value of static texts of window 1' 2>&1; }
 front() { osascript -e 'tell application id "app.parchment.Parchment" to activate' >/dev/null 2>&1; sleep 0.7; }
 state() { for f in "$HOME/Library/Application Support/Parchment/Claude/sessions"/*.json; do python3 -c "import json,sys;print('  state',json.load(open(sys.argv[1]))['state'])" "$f"; done; cat "$HOME/Library/Application Support/Parchment/Claude/errors.log" 2>/dev/null; }
-term() { tmux capture-pane -pt c | grep -v '^ *$' | tail -"${1:-14}" | cut -c1-150; }
-say() { tmux send-keys -t c -l "$1"; sleep 0.5; tmux send-keys -t c Enter; }
+pane() { rm -f /tmp/pane; /usr/bin/screen -S c -X hardcopy /tmp/pane; sleep 0.3; cat /tmp/pane; }
+term() { pane | grep -v '^ *$' | tail -"${1:-14}" | cut -c1-150; }
+say() { /usr/bin/screen -S c -X stuff "$1"; sleep 0.5; /usr/bin/screen -S c -X stuff "$(printf '\r')"; }
 till() { for i in $(seq 1 "$2"); do eval "$1" && return; sleep 1; done; echo "  GAVE UP: $1"; }
 page="$HOME/Parchment/pantry/offline-lists.md"
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' 2>&1
@@ -75,12 +76,15 @@ printf 'Mine first.\n\n<!-- parchment:task-states:start -->\nx\n<!-- parchment:t
 echo "{\"hasCompletedOnboarding\":true,\"customApiKeyResponses\":{\"approved\":[\"local-dummy\"],\"rejected\":[]},\"projects\":{\"$HOME/pantry\":{\"hasTrustDialogAccepted\":true}}}" > "$HOME/.claude.json"
 open -n "$APP"; sleep 7; front; /tmp/ui list; shot 1-empty
 echo "2. Connect"
-/tmp/ui press "Connect to Claude Code" & sleep 2.5; screen 2-connect; alert; /tmp/ui key 36; sleep 2; screen 2b-connected; alert; /tmp/ui key 36; sleep 1.5; shot 2c-after
+press "Connect to Claude Code"; shot 2-connect; /tmp/ui key 36; sleep 2; shot 2b-connected; /tmp/ui key 36; sleep 1.5; shot 2c-after
 find "$HOME/.claude" -type f | grep -v projects; cat "$HOME/.claude/settings.json" "$HOME/.claude/CLAUDE.md"
 echo "3. Start a page"
 (node .github/try-model.js > /tmp/model.log 2>&1 &)
-cd "$HOME/pantry"; tmux new-session -d -s c -x 130 -y 45 "ANTHROPIC_BASE_URL=http://127.0.0.1:8799 ANTHROPIC_API_KEY=local-dummy CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 claude; sleep 600"; cd - >/dev/null
-sleep 9; term 12; say "/parchment:start offline lists"; till '[ -f "$page" ] && tmux capture-pane -pt c | grep -q "Build it"' 40; sleep 2; term; state; front; shot 3-asking; screen 3b-screen
+cat > /tmp/c.sh <<C
+cd "$HOME/pantry"; export ANTHROPIC_BASE_URL=http://127.0.0.1:8799 ANTHROPIC_API_KEY=local-dummy CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 TERM=xterm-256color; claude; sleep 600
+C
+/usr/bin/screen -dmS c /bin/bash /tmp/c.sh
+sleep 9; term 12; say "/parchment:start offline lists"; till '[ -f "$page" ] && pane | grep -q "Build it"' 40; sleep 2; term; state; front; shot 3-asking; screen 3b-screen
 echo "4. Comment"
 press "Send in batches"; /tmp/ui type "MAKEITSIMPLER please"; sleep 0.5; /tmp/ui key 36; sleep 0.6; shot 4-sent; till 'grep -q "one at a time" "$page"' 20; sleep 3; shot 4b-rewritten; term 12; state
 press "Add a table"; /tmp/ui type "WHYTABLE?"; sleep 0.5; /tmp/ui key 36; sleep 6; shot 4c-reply; term 12; state
@@ -91,11 +95,11 @@ press "Plan, 1 of 3"; press "Save taps"; shot 6-line; /tmp/ui type "WHYTABLE aga
 echo "7. End the conversation"
 say "/exit"; sleep 5; state; shot 7-ended; pgrep -fl page.py || echo "  no script left running"
 echo "8. Disconnect, and connect again from the list"
-(menu "Disconnect from Claude Code…" &); sleep 2.5; screen 8-disconnect; alert; /tmp/ui key 36; sleep 2; shot 8b-list
-ls -A "$HOME/.claude" "$HOME/.claude/skills" "$HOME/Library/Application Support/Parchment" "$HOME/Parchment/pantry"; cat "$HOME/.claude/settings.json"
-/tmp/ui press "Connect to Claude Code" & sleep 2.5; alert; /tmp/ui key 36; sleep 2; /tmp/ui key 36; sleep 1; ls -A "$HOME/.claude/skills/parchment"
-echo "9. A copy that isn't ours"
-(menu "Disconnect from Claude Code…" &); sleep 2; /tmp/ui key 36; sleep 1.5; mkdir -p "$HOME/.claude/skills/parchment"; echo mine > "$HOME/.claude/skills/parchment/SKILL.md"; sleep 1.5
-(menu "Connect to Claude Code…" &); sleep 2; /tmp/ui key 36; sleep 2; alert; /tmp/ui key 36; ls -A "$HOME/.claude/skills/parchment"
+menu "Disconnect from Claude Code…"; sleep 2; screen 8-disconnect; /tmp/ui key 36; sleep 2; shot 8b-list
+ls -A "$HOME/.claude" "$HOME/.claude/skills" "$HOME/Library/Application Support/Parchment" "$HOME/Parchment/pantry"; cat "$HOME/.claude/settings.json" "$HOME/.claude/CLAUDE.md"
+press "Connect to Claude Code"; /tmp/ui key 36; sleep 1.5; /tmp/ui key 36; sleep 1; ls -A "$HOME/.claude/skills/parchment"
+echo "9. A folder that isn't ours, and a closed window"
+menu "Disconnect from Claude Code…"; sleep 1.5; /tmp/ui key 36; sleep 1.5; mkdir -p "$HOME/.claude/skills/parchment"; echo mine > "$HOME/.claude/skills/parchment/SKILL.md"; sleep 1.5
+/tmp/ui key 13 command; sleep 1; /tmp/ui list; menu "Connect to Claude Code…"; sleep 2; /tmp/ui list; /tmp/ui key 36; sleep 1.5; shot 9-taken; /tmp/ui key 36; ls -A "$HOME/.claude/skills/parchment"
 echo "crashes:"; ls "$HOME/Library/Logs/DiagnosticReports" 2>/dev/null | grep -i parchment || echo "  none"
 exit 0
