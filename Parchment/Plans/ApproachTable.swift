@@ -1,3 +1,4 @@
+import AppKit
 import ParchmentCore
 import SwiftUI
 
@@ -9,7 +10,7 @@ struct ApproachTable: View {
     let width: Double
 
     var body: some View {
-        let widths = ColumnWidths(approach: approach, total: width)
+        let widths = ColumnWidths(approach: approach, total: width) { PlanLineText.marksWidth(model, $0) }
         Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
             if let widths {
                 rows(widths)
@@ -194,55 +195,85 @@ private enum CellMetrics {
     static let leading = 20.0
 }
 
-/// How wide each column is with the options as rows: what its words need, then an even share of
-/// what is left. `nil` when even wrapped words don't fit.
+/// How wide each column is with the options as rows: what its words need, then the bars, then an
+/// even share of what is left. `nil` when even wrapped words don't fit.
 private struct ColumnWidths {
     var name: Double
     var facts: [Double]
     private var bars: [Double?]
 
-    private static let narrowestName = 150.0
-    /// Below this a fact of three or four words no longer fits on two lines.
-    private static let narrowestFact = 84.0
     private static let bar = 64.0
+    private static let barGap = 16.0
+    private static let widestName = 300.0
+    private static let widestFact = 190.0
 
-    init?(approach: FeaturePage.Approach, total: Double) {
-        let least = Self.narrowestName + Self.narrowestFact * Double(approach.criteria.count)
-        guard !approach.criteria.isEmpty, total >= least else { return nil }
-        // Estimates are enough: what they miss wraps.
-        let longestName = approach.options.map(\.name.count).max() ?? 0
-        let wantedName = min(max(Double(longestName) * 7.4 + PlanLayout.textInset + 8, Self.narrowestName), 300)
-        let words = approach.criteria.indices.map { criterion in
-            let facts = approach.options.map { $0.cells.indices.contains(criterion) ? $0.cells[criterion].text.count : 0 }
-            return max(Double(approach.criteria[criterion].count) * 6.4, Double(facts.max() ?? 0) * 7.2)
+    /// - Parameter marks: the room the dot and the bubble after a line's words take.
+    init?(approach: FeaturePage.Approach, total: Double, marks: (FeaturePage.Line) -> Double) {
+        guard !approach.criteria.isEmpty else { return nil }
+        let nameFont = NSFont.systemFont(ofSize: 14, weight: .semibold)
+        let factFont = NSFont.systemFont(ofSize: 13, weight: .medium)
+        let labelFont = NSFont.systemFont(ofSize: 12)
+        let nameInset = PlanLayout.textInset + 8
+        let factInset = CellMetrics.leading + 4
+
+        let names = approach.options.indices.map { Self.length(approach.options[$0].name, nameFont) + marks(.option($0)) }
+        let wantedName = min((names.max() ?? 0) + nameInset, Self.widestName)
+        let leastName = min(wantedName, max(150, (approach.options.map { Self.longestWord($0.name, nameFont) }.max() ?? 0) + nameInset))
+
+        var wanted: [Double] = [], least: [Double] = [], times: [Double?] = []
+        for criterion in approach.criteria.indices {
+            let label = approach.criteria[criterion]
+            var long = Self.length(label, labelFont), word = Self.longestWord(label, labelFont), time = 0.0
+            for option in approach.options.indices where approach.options[option].cells.indices.contains(criterion) {
+                let text = approach.options[option].cells[criterion].text
+                let after = marks(.cell(option: option, criterion: criterion))
+                time = max(time, Self.length(text, factFont) + after)
+                word = max(word, Self.longestWord(text, factFont) + after)
+            }
+            long = max(long, time)
+            wanted.append(min(long + factInset, Self.widestFact))
+            least.append(min(wanted[criterion], max(word + factInset, 84)))
+            times.append(approach.durations(for: criterion) == nil ? nil : time)
         }
-        let times = approach.criteria.indices.map { criterion in
-            let longest = approach.options.map { $0.cells.indices.contains(criterion) ? $0.cells[criterion].text.count : 0 }.max() ?? 0
-            return approach.durations(for: criterion) == nil ? nil : Double(longest) * 7.6
-        }
-        let wanted = zip(words, times).map { words, time in
-            let need = max(words, time.map { $0 + 16 + Self.bar } ?? 0) + CellMetrics.leading + 8
-            return min(max(need, Self.narrowestFact), 200)
-        }
-        let sum = wantedName + wanted.reduce(0, +)
-        if sum <= total {
-            let share = (total - sum) / Double(wanted.count + 1)
-            name = wantedName + share
-            facts = wanted.map { $0 + share }
+
+        let sum = wantedName + wanted.reduce(0, +), leastSum = leastName + least.reduce(0, +)
+        guard total >= leastSum else { return nil }
+        name = wantedName
+        facts = wanted
+        if sum > total {
+            let part = (total - leastSum) / (sum - leastSum)
+            name = leastName + (wantedName - leastName) * part
+            facts = zip(least, wanted).map { $0 + ($1 - $0) * part }
         } else {
-            let part = (total - least) / (sum - least)
-            name = Self.narrowestName + (wantedName - Self.narrowestName) * part
-            facts = wanted.map { Self.narrowestFact + ($0 - Self.narrowestFact) * part }
+            var left = total - sum
+            for criterion in facts.indices {
+                guard let time = times[criterion] else { continue }
+                let more = min(max(time + Self.barGap + Self.bar + factInset - facts[criterion], 0), left)
+                facts[criterion] += more
+                left -= more
+            }
+            let share = left / Double(facts.count + 1)
+            name += share
+            facts = facts.map { $0 + share }
         }
         // A bar is left out where it would squeeze the words.
         bars = zip(facts, times).map { width, time in
             guard let time else { return nil }
-            let room = width - CellMetrics.leading - 4 - time - 16
-            return room >= 40 ? min(room, 88) : nil
+            let room = width - factInset - time - Self.barGap
+            return room >= 32 ? min(room, 88) : nil
         }
     }
 
     func bar(_ criterion: Int) -> Double? { bars[criterion] }
+
+    private static func length(_ text: String, _ font: NSFont) -> Double {
+        // A little over, since a line that is exactly as wide as its words can still wrap.
+        ceil((text as NSString).size(withAttributes: [.font: font]).width) + 2
+    }
+
+    private static func longestWord(_ text: String, _ font: NSFont) -> Double {
+        text.split(separator: " ").map { length(String($0), font) }.max() ?? 0
+    }
 }
 
 extension FeaturePage.Line {

@@ -62,10 +62,10 @@ screen() { screencapture -x "shots/$1.png"; sips -s format jpeg -s formatOptions
 alert() { osascript -e 'tell application "System Events" to tell process "Parchment" to get value of static texts of window 1' 2>&1; }
 front() { osascript -e 'tell application id "app.parchment.Parchment" to activate' >/dev/null 2>&1; sleep 0.7; }
 state() { for f in "$HOME/Library/Application Support/Parchment/Claude/sessions"/*.json; do python3 -c "import json,sys;print('  state',json.load(open(sys.argv[1]))['state'])" "$f"; done; cat "$HOME/Library/Application Support/Parchment/Claude/errors.log" 2>/dev/null; }
-pane() { rm -f /tmp/pane; /usr/bin/screen -S c -X hardcopy /tmp/pane; sleep 0.3; cat /tmp/pane; }
+pane() { tmux capture-pane -pt c; }
 term() { pane | grep -v '^ *$' | tail -"${1:-14}" | cut -c1-150; }
-say() { /usr/bin/screen -S c -X stuff "$1"; sleep 0.5; /usr/bin/screen -S c -X stuff "$(printf '\r')"; }
-till() { for i in $(seq 1 "$2"); do eval "$1" && return; sleep 1; done; echo "  GAVE UP: $1"; }
+say() { tmux send-keys -t c -l "$1"; sleep 0.5; tmux send-keys -t c Enter; }
+till() { for i in $(seq 1 "$2"); do eval "$1" 2>/dev/null && return; sleep 1; done; echo "  GAVE UP: $1"; }
 page="$HOME/Parchment/pantry/offline-lists.md"
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' 2>&1
 echo "1. First launch"
@@ -83,7 +83,7 @@ echo "3. Start a page"
 cat > /tmp/c.sh <<C
 cd "$HOME/pantry"; export ANTHROPIC_BASE_URL=http://127.0.0.1:8799 ANTHROPIC_API_KEY=local-dummy CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 TERM=xterm-256color; claude; sleep 600
 C
-/usr/bin/screen -dmS c /bin/bash /tmp/c.sh
+tmux new-session -d -s c -x 130 -y 45 "bash /tmp/c.sh"
 sleep 9; term 12; say "/parchment:start offline lists"; till '[ -f "$page" ] && pane | grep -q "Build it"' 40; sleep 2; term; state; front; shot 3-asking; screen 3b-screen
 echo "4. Comment"
 press "Send in batches"; /tmp/ui type "MAKEITSIMPLER please"; sleep 0.5; /tmp/ui key 36; sleep 0.6; shot 4-sent; till 'grep -q "one at a time" "$page"' 20; sleep 3; shot 4b-rewritten; term 12; state

@@ -8,6 +8,11 @@ struct PlanLineText: View {
     let line: FeaturePage.Line
     let text: String
 
+    /// How much room the marks after the words take.
+    static func marksWidth(_ model: PlansModel, _ line: FeaturePage.Line) -> Double {
+        (model.changedLines.contains(line) ? 14 : 0) + (model.comments(on: line).isEmpty ? 0 : 20)
+    }
+
     var body: some View {
         let isChanged = model.changedLines.contains(line)
         let comments = model.comments(on: line).count
