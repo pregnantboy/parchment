@@ -18,6 +18,13 @@ case "click":
     for t in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
         CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); usleep(120_000)
     }
+case "modes", "mode":
+    let d = CGMainDisplayID(); let all = CGDisplayCopyAllDisplayModes(d, nil) as? [CGDisplayMode] ?? []
+    if args[1] == "modes" { print("  modes:", Set(all.map { "\($0.width)x\($0.height)" }).sorted()) }
+    else if let m = all.filter({ $0.width >= 1500 }).min(by: { $0.width < $1.width }) { print("  set", m.width, m.height, CGDisplaySetDisplayMode(d, m, nil) == .success) ; CGMainDisplayID(); let c = UnsafeMutablePointer<CGDisplayConfigRef?>.allocate(capacity: 1); CGBeginDisplayConfiguration(c); CGConfigureDisplayWithDisplayMode(c.pointee, d, m, nil); CGCompleteDisplayConfiguration(c.pointee, .permanently) }
+case "hover":
+    guard let w = list.first else { exit(0) }
+    let f = frame(w); CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: f.minX + Double(args[2])!, y: f.minY + Double(args[3])!), mouseButton: .left)?.post(tap: .cghidEventTap)
 case "type":
     for c in args[2].utf16 { for d in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: d); var u = c; e?.keyboardSetUnicodeString(stringLength: 1, unicodeString: &u); e?.post(tap: .cghidEventTap); usleep(15_000) } }
 case "key":
@@ -53,7 +60,7 @@ S
 swiftc -O /tmp/ui.swift -o /tmp/ui || exit 1
 shot() {
   id=$(/tmp/ui id); [ -n "$id" ] && screencapture -x -o -l"$id" "shots/$1.png"; [ -f "shots/$1.png" ] || return
-  sips -s format jpeg -s formatOptions 70 -Z 1024 "shots/$1.png" --out "/tmp/$1.jpg" >/dev/null 2>&1
+  sips -s format jpeg -s formatOptions 70 -Z 1100 "shots/$1.png" --out "/tmp/$1.jpg" >/dev/null 2>&1
   echo "IMG $1 $(base64 -i "/tmp/$1.jpg" | tr -d '\n')"
 }
 press() { /tmp/ui press "$1"; sleep 1.5; }
@@ -73,13 +80,14 @@ esc() { /tmp/ui key 53; sleep 0.6; }
 echo "1. First launch"
 system_profiler SPDisplaysDataType | grep -i resolution
 osascript -e 'tell application "Finder" to get bounds of window of desktop'
+/tmp/ui modes; /tmp/ui mode; sleep 3; osascript -e 'tell application "Finder" to get bounds of window of desktop'
 dark true
 mkdir -p "$HOME/.claude"; echo '{"enabledPlugins":{"parchment@parchment-test":true},"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/x/Parchment/claude-hook.sh"}]}]}}' > "$HOME/.claude/settings.json"
 open -n "$APP"; sleep 7; front; size 1080 760; /tmp/ui list; shot a1-empty; /tmp/ui tree
 echo "2. Sheets"
 press "Connect to Claude Code"; sleep 1; screen b1-connect; /tmp/ui key 36; sleep 1.5; screen b2-connected; /tmp/ui key 36; sleep 1; shot b3-empty-connected; cat "$HOME/.claude/settings.json"; echo
 echo "3. Review"
-press "Add Sample Plans"; sleep 2; shot c1-review
+press "Add Sample Plans"; sleep 2; shot c1-review; /tmp/ui hover 400 549; sleep 0.5; shot c1b-hover; /tmp/ui hover 5 5
 press "Send edits in small batches"; sleep 0.6; shot c2-step-open; /tmp/ui type "Can this be simpler?"; sleep 0.4; shot c3-typed; /tmp/ui key 36; sleep 0.8; press "Why?"; shot c4-commented
 press "Read only"; sleep 0.6; shot c5-cell-open; press "Why?"; esc; shot c6-commented
 press "Merged by item"; sleep 0.6; shot c7-picked-cell; esc

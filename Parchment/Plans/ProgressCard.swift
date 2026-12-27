@@ -21,7 +21,7 @@ struct ProgressCard: View {
             bars
             if !parts.isEmpty {
                 let layout = width >= 460
-                    ? AnyLayout(HStackLayout(alignment: .top, spacing: 24))
+                    ? AnyLayout(HStackLayout(alignment: .top, spacing: PlanLayout.halfGap))
                     : AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
                 layout {
                     ForEach(parts, id: \.title) { part in
@@ -29,7 +29,7 @@ struct ProgressCard: View {
                             Text(part.title).softLabel()
                             ForEach(part.steps) { row($0) }
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(width: width >= 460 ? PlanLayout.half(of: width) : nil, alignment: .leading)
                     }
                 }
                 .padding(.top, 2)

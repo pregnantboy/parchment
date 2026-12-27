@@ -35,7 +35,7 @@ struct ConnectSheet: View {
             part("doc.text", "A plan you can read here", "Type **/parchment:start** in a conversation.")
             part("text.bubble", "Comments and approvals", "They go to Claude by themselves.")
             if changes.takesOutOldHook {
-                part("minus.circle", "The old Parchment hook goes", "The plugin does its job.")
+                part("minus.circle", "The old Parchment hook is taken out", "The plugin does its job.")
             }
             if !changes.turnsOff.isEmpty {
                 part("minus.circle", "The test plugin is switched off", changes.turnsOff.joined(separator: ", "))
@@ -68,7 +68,7 @@ struct ConnectSheet: View {
             .padding(.bottom, 18)
         heading("Connected", "Start a page in any Claude Code conversation.")
         VStack(alignment: .leading, spacing: 18) {
-            command(1, "/reload-plugins", "Only in conversations that are already open")
+            command(1, "/reload-plugins", "In a conversation that is already open")
             command(2, "/parchment:start", "Then what you want to build")
         }
         .padding(20)

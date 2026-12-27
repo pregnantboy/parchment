@@ -155,7 +155,7 @@ struct ApproachTable: View {
         let cells = approach.options[option].cells
         let cell = cells.indices.contains(criterion) ? cells[criterion] : nil
         let rulesOut = cell?.rulesOut ?? false
-        return PlanLineButton(model: model, line: line, isPicked: isPicked, vertical: vertical) {
+        return PlanLineButton(model: model, line: line, isPicked: isPicked, vertical: vertical, reach: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 PlanLineText(model: model, line: line, text: cell?.text ?? "")
                     .fontWeight(isPicked || rulesOut ? .medium : .regular)
@@ -189,7 +189,7 @@ private enum CellMetrics {
     static let nameTop = 3.5
     static let factTop = 4.5
     /// Room before a fact for the cross that rules it out.
-    static let leading = 18.0
+    static let leading = 20.0
 }
 
 /// How wide each column is with the options as rows: what its words need, then an even share of
@@ -219,7 +219,7 @@ private struct ColumnWidths {
             return approach.durations(for: criterion) == nil ? nil : Double(longest) * 7.2
         }
         let wanted = zip(words, times).map { words, time in
-            let need = max(words, time.map { $0 + 10 + Self.bar } ?? 0) + CellMetrics.leading + 8
+            let need = max(words, time.map { $0 + 16 + Self.bar } ?? 0) + CellMetrics.leading + 8
             return min(max(need, Self.narrowestFact), 200)
         }
         let sum = wantedName + wanted.reduce(0, +)
@@ -235,7 +235,7 @@ private struct ColumnWidths {
         // A bar is left out where it would squeeze the words.
         bars = zip(facts, times).map { width, time in
             guard let time else { return nil }
-            let room = width - CellMetrics.leading - 4 - time - 8
+            let room = width - CellMetrics.leading - 4 - time - 16
             return room >= 40 ? min(room, 88) : nil
         }
     }

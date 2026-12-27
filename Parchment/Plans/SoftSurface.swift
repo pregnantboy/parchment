@@ -63,6 +63,12 @@ struct SoftFill<S: InsettableShape>: View {
                 }
             }
             .overlay {
+                // Too small for their shadows to draw the edge.
+                if depth == .sunkLow {
+                    shape.strokeBorder(Color.softLine, lineWidth: 1)
+                }
+            }
+            .overlay {
                 // Shadows alone are too faint for Increase Contrast.
                 if contrast == .increased {
                     shape.strokeBorder(Color.softSecondary, lineWidth: 1)
@@ -128,6 +134,9 @@ enum PlanLayout {
     static let windowButtonsLeading = 26.0
     static let windowButtonsWidth = 60.0
     static let panelInset = 10.0
+    static let halfGap = 24.0
+
+    static func half(of width: Double) -> Double { max((width - halfGap) / 2, 0) }
 }
 
 struct SoftButtonStyle: ButtonStyle {

@@ -4,8 +4,7 @@ import SwiftUI
 /// What was decided: the question, the answer, and who gave it. A click shows why.
 struct DecisionList: View {
     let decisions: [FeaturePage.Decision]
-    /// Whether the answer has room beside its question.
-    let isWide: Bool
+    let width: Double
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -15,7 +14,7 @@ struct DecisionList: View {
                         .fill(Color.softLine)
                         .frame(height: 1)
                 }
-                DecisionRow(decision: decisions[index], isWide: isWide)
+                DecisionRow(decision: decisions[index], width: width)
             }
         }
         // The first row's own padding would add to the space under the heading.
@@ -25,7 +24,7 @@ struct DecisionList: View {
 
 private struct DecisionRow: View {
     let decision: FeaturePage.Decision
-    let isWide: Bool
+    let width: Double
 
     @State private var isOpen = false
     @State private var isHovering = false
@@ -48,15 +47,17 @@ private struct DecisionRow: View {
     }
 
     private var row: some View {
+        // Halves, like the card above, so the answers and what comes next start on one line.
+        let isWide = width >= 460
         let layout = isWide
-            ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 24))
+            ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: PlanLayout.halfGap))
             : AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
         return HStack(alignment: .firstTextBaseline, spacing: 16) {
             layout {
                 if let question = decision.question {
                     Text(question)
                         .foregroundStyle(Color.softSecondary)
-                        .frame(maxWidth: isWide ? 264 : .infinity, alignment: .leading)
+                        .frame(width: isWide ? PlanLayout.half(of: width) : nil, alignment: .leading)
                 }
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(alignment: .firstTextBaseline, spacing: 7) {
@@ -81,6 +82,7 @@ private struct DecisionRow: View {
                 Text(maker)
                     .font(.system(size: 12))
                     .foregroundStyle(Color.softSecondary)
+                    .fixedSize()
             }
         }
         .multilineTextAlignment(.leading)

@@ -29,7 +29,7 @@ struct PlanToolbar: View {
                 Spacer(minLength: 0)
             }
         }
-        .padding(.leading, showList == nil ? PlanLayout.sidePadding - PlanLayout.panelInset : PlanLayout.windowButtonsLeading + PlanLayout.windowButtonsWidth + 10)
+        .padding(.leading, showList == nil ? PlanLayout.sidePadding : PlanLayout.windowButtonsLeading + PlanLayout.windowButtonsWidth + 10)
         .padding(.trailing, 20)
         .frame(height: PlanLayout.barHeight)
         .background {

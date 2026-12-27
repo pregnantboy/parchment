@@ -69,7 +69,7 @@ struct PlansWindow: View {
 
     private var list: some View {
         PlanList(model: model, hide: toggleList)
-            .frame(width: 236)
+            .frame(width: 244)
             .padding(PlanLayout.panelInset)
             .background {
                 if isListOver {
@@ -85,7 +85,7 @@ struct PlansWindow: View {
 
     // The list docks only where the page beside it keeps room for the options as rows, so the
     // comparison doesn't turn on its side when the list opens or the window gets smaller.
-    private var isNarrow: Bool { width < 820 }
+    private var isNarrow: Bool { width < 830 }
     private var isListDocked: Bool { !isNarrow && showsList && !model.library.entries.isEmpty }
 
     private var canShowList: Bool { !isListDocked && !model.library.entries.isEmpty }

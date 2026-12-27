@@ -25,16 +25,18 @@ struct PlanPage: View {
                     PageNotes(model: model, page: page)
                 }
                 .frame(maxWidth: PlanLayout.column, alignment: .leading)
-                .onGeometryChange(for: Double.self) { proxy in
-                    Double(proxy.size.width)
-                } action: { newWidth in
-                    width = newWidth
-                }
                 .frame(maxWidth: .infinity)
-                .padding(EdgeInsets(top: 20, leading: PlanLayout.sidePadding, bottom: 56, trailing: PlanLayout.sidePadding))
+                .padding(EdgeInsets(top: 20, leading: PlanLayout.sidePadding, bottom: 16, trailing: PlanLayout.sidePadding))
                 .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: model.openLine)
             }
             .scrollBounceBehavior(.basedOnSize)
+            // What is scrolled to stops short of the window's edge.
+            .safeAreaPadding(.bottom, 40)
+            .onGeometryChange(for: Double.self) { proxy in
+                Double(proxy.size.width)
+            } action: { newWidth in
+                width = min(newWidth - 2 * PlanLayout.sidePadding, PlanLayout.column)
+            }
             // Text fades out under the bar instead of being cut off by it.
             .mask {
                 VStack(spacing: 0) {
@@ -48,12 +50,17 @@ struct PlanPage: View {
                 withAnimation(reduceMotion ? nil : .snappy) { proxy.scrollTo(line, anchor: .center) }
                 model.jumpTarget = nil
             }
-            .task(id: model.openLine) {
-                // A line near the bottom opens its comment box out of sight.
+            .task(id: threadLength) {
+                // Near the bottom a comment box opens, or grows, out of sight.
                 guard model.openLine != nil, (try? await Task.sleep(for: .milliseconds(260))) != nil else { return }
                 withAnimation(reduceMotion ? nil : .snappy) { proxy.scrollTo(LineThread.id) }
             }
         }
+    }
+
+    /// Changes with the open line and with each comment on it.
+    private var threadLength: [Int] {
+        model.openLine.map { [$0.hashValue, model.comments(on: $0).count] } ?? []
     }
 
     private func header(_ page: FeaturePage) -> some View {
@@ -107,7 +114,7 @@ struct PlanPage: View {
         }
         if !page.decisionsWithApproach.isEmpty {
             PageSection(title: "Decisions") {
-                DecisionList(decisions: page.decisionsWithApproach, isWide: width >= 520)
+                DecisionList(decisions: page.decisionsWithApproach, width: width)
             }
         }
         if !page.steps.isEmpty {
