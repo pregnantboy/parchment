@@ -100,8 +100,12 @@ struct ApproachTable: View {
 
     private func name(_ option: Int) -> some View {
         let isPicked = option == approach.pick
+        // Beside the name in a row, above it in a column, where the name needs the width.
+        let layout = optionsAreRows
+            ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
         return PlanLineButton(model: model, line: .option(option), isPicked: isPicked) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            layout {
                 if isPicked {
                     Image(systemName: "checkmark")
                         .font(.system(size: 11, weight: .bold))

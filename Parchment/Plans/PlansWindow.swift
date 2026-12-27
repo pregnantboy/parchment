@@ -19,11 +19,12 @@ struct PlansWindow: View {
     /// The space the close, minimize and zoom buttons take up.
     private static let titleBarHeight = 40.0
     private static let windowButtonsWidth = 84.0
+    private static let toolbarHeight = PlanToolbar.height
 
     var body: some View {
         HStack(spacing: 0) {
             if isListDocked {
-                list
+                list(top: Self.titleBarHeight)
                     .transition(.move(edge: .leading))
             }
             VStack(spacing: 0) {
@@ -45,11 +46,18 @@ struct PlansWindow: View {
                     .transition(.move(edge: .trailing))
             }
         }
+        // Laid over the page but under the toolbar, so the buttons that hide them stay in reach.
         .overlay(alignment: .leading) {
             if isListOver {
-                list
-                    .background(Color.softSurface)
-                    .transition(.move(edge: .leading))
+                ZStack(alignment: .leading) {
+                    Color.clear
+                        .contentShape(.rect)
+                        .onTapGesture { isListOver = false }
+                        .accessibilityHidden(true)
+                    list(top: 6)
+                }
+                .padding(.top, Self.toolbarHeight)
+                .transition(.move(edge: .leading))
             }
         }
         .overlay(alignment: .trailing) {
@@ -58,6 +66,7 @@ struct PlansWindow: View {
                     .frame(width: 280)
                     .padding(12)
                     .background(Color.softSurface.shadow(.drop(color: .black.opacity(0.35), radius: 20, x: -12)))
+                    .padding(.top, Self.toolbarHeight)
                     .transition(.move(edge: .trailing))
             }
         }
@@ -91,17 +100,17 @@ struct PlansWindow: View {
         }
     }
 
-    private var list: some View {
+    private func list(top: Double) -> some View {
         PlanList(model: model)
             .frame(width: 218)
-            .padding(EdgeInsets(top: Self.titleBarHeight, leading: 12, bottom: 12, trailing: 12))
+            .padding(EdgeInsets(top: top, leading: 12, bottom: 12, trailing: 12))
     }
 
     // MARK: Panels
 
     private var isNarrow: Bool { width < 740 }
     private var isTight: Bool { width < 1010 }
-    private var isListDocked: Bool { !isNarrow && showsList }
+    private var isListDocked: Bool { !isNarrow && showsList && !model.library.entries.isEmpty }
     private var isInspectorDocked: Bool { !isTight && showsInspector }
     private var panels: [Bool] { [isListDocked, isListOver, isInspectorDocked, isInspectorOver] }
 
@@ -140,13 +149,15 @@ private struct PlansEmptyView: View {
             Text(hasPages ? "Pick a plan" : "No plans yet")
                 .font(.system(size: 17, weight: .semibold))
             if !hasPages {
-                Text("Add three made-up plans to look around, or run /parchment:start in Claude Code to make your own.")
+                Text("Add three made-up plans to look around.")
                     .foregroundStyle(Color.softSecondary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 320)
                 Button("Add Sample Plans", action: model.addSamples)
                     .buttonStyle(SoftButtonStyle(isProminent: true, height: 34))
                     .help("Puts them in ~/Parchment, in folders that start with Sample")
+                Text("Or run **/parchment:start** in Claude Code to make your own.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.softSecondary)
+                    .fixedSize()
                 if let error = model.samplesError {
                     Text(error)
                         .font(.system(size: 12))

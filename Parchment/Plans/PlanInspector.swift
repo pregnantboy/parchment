@@ -149,7 +149,7 @@ private struct NotesPart: View {
             HStack(spacing: 8) {
                 Button(isOpen ? "Hide" : "Show") { isOpen.toggle() }
                     .buttonStyle(SoftButtonStyle())
-                CopyButton(title: "Copy", copy: copy)
+                CopyButton(copy: copy) { Text("Copy") }
             }
             if isOpen {
                 Text(text)
@@ -214,7 +214,11 @@ private struct CommentBox: View {
                 }
             }
         }
-        .onAppear { isFocused = true }
+        // Not on appear: the panel may still be sliding in, and then the field can't take the cursor.
+        .task {
+            try? await Task.sleep(for: .milliseconds(50))
+            isFocused = true
+        }
     }
 
     private func add() {

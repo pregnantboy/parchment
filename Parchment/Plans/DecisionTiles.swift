@@ -63,8 +63,10 @@ private struct DecisionTile: View {
         case .claude: "Claude decided."
         case nil: nil
         }
-        // Notes come without their full stop.
-        let note = decision.note.map { ".!?".contains($0.last ?? ".") ? $0 : "\($0)." }
+        // Notes follow the answer after a comma or in brackets, without their full stop.
+        let note = decision.note.map { note in
+            note.prefix(1).uppercased() + note.dropFirst() + (".!?".contains(note.last ?? ".") ? "" : ".")
+        }
         let parts = [note, maker].compactMap(\.self)
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }

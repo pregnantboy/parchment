@@ -59,22 +59,23 @@ shot() {
 press() { /tmp/ui press "$1"; sleep 1.5; }
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' 2>&1
 echo "1. First launch, no pages"
-open -n "$APP"; sleep 7; /tmp/ui list; shot 1-empty; /tmp/ui tree
+open -n "$APP"; sleep 7; /tmp/ui list; shot 1-empty
+osascript -e 'tell application id "app.parchment.Parchment" to activate' 2>&1; sleep 1; osascript -e 'tell application "System Events" to get name of first process whose frontmost is true' 
 echo "2. Add Sample Plans"
-press "Add Sample Plans"; sleep 2; find "$HOME/Parchment" -name '*.md'; shot 2-review; /tmp/ui tree
+press "Add Sample Plans"; sleep 2; find "$HOME/Parchment" -name '*.md'; shot 2-review
 echo "3. Comment on a step"
 press "Send edits in small batches"; shot 3-line
 /tmp/ui type "Can this be simpler?"; sleep 1; /tmp/ui key 36 shift; sleep 1; /tmp/ui type "Second line"; sleep 1; shot 3b-shift-return
 /tmp/ui key 36; sleep 1; shot 3c-sent
 cat "$HOME/Library/Application Support/Parchment/comments.json"; echo
-press "Read only"; press "Why?"; press "Copy 2 Comments"; pbpaste; echo; shot 3d-cell
+press "Read only"; press "Why?"; shot 3d-cell; press "Copy 2 Comments"; pbpaste; echo
 /tmp/ui key 53; sleep 1; shot 3e-escape
 echo "4. Claude rewrites lines"
 f="$HOME/Parchment/Sample Pantry/offline-lists.md"
 sed -i '' 's/Test with two phones in flight mode/Test with two phones, one offline/; s/Merged by item/Merged line by line/; s/Send edits in small batches when signal returns/Send edits one at a time/' "$f"; sleep 3; shot 4-changed
-press "Hide Inspector"; shot 4b-no-inspector; press "Show Inspector"
+press "Hide Inspector"; shot 4b-no-inspector; press "3 Changed"; press "Show Inspector"
 echo "5. The one being built, and the finished one"
-press "Share a trail"; shot 5-building; press "Show where a trail starts"; press "Plan"; press "Show"; shot 5b-open; /tmp/ui tree | tail -60
+press "Share a trail"; shot 5-building; press "Show where a trail starts"; press "Plan, 3 of 6"; press "Show"; shot 5b-open; /tmp/ui tree | tail -60
 press "Finished"; press "Shared lists"; shot 5c-finished
 echo "6. Light and narrow"
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false' 2>&1; sleep 1
