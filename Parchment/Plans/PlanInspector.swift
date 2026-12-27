@@ -163,7 +163,7 @@ private struct NotesPart: View {
     }
 }
 
-/// Return sends, Shift-Return starts a new line, Escape closes.
+/// Return adds the comment, Option-Return starts a new line, Escape closes.
 private struct CommentBox: View {
     @Bindable var model: PlansModel
     let suggestions: [String]
@@ -186,11 +186,7 @@ private struct CommentBox: View {
                     .textFieldStyle(.plain)
                     .lineLimit(1...8)
                     .focused($isFocused)
-                    .onKeyPress(keys: [.return]) { press in
-                        guard !press.modifiers.contains(.shift) else { return .ignored }
-                        add()
-                        return .handled
-                    }
+                    .onSubmit(add)
                     .padding(.vertical, 6)
                 Button("Add Comment", systemImage: "arrow.up", action: add)
                     .labelStyle(.iconOnly)
@@ -203,7 +199,7 @@ private struct CommentBox: View {
                     }
                     .contentShape(.circle)
                     .disabled(isEmpty)
-                    .help("Add comment")
+                    .help("Add comment (Return). Option-Return starts a new line.")
             }
             .padding(EdgeInsets(top: 3, leading: 12, bottom: 3, trailing: 4))
             .soft(.sunk, in: .rect(cornerRadius: 14))
@@ -223,5 +219,7 @@ private struct CommentBox: View {
 
     private func add() {
         model.addComment(model.draft)
+        // Return selects the field's text and may let go of it. The next comment starts here too.
+        isFocused = true
     }
 }
