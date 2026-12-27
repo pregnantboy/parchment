@@ -73,12 +73,21 @@ final class PlansModel {
             if selection != nil { select(nil) }
             return
         }
+        if let before, Self.isBlank(before) || before.isUnderReview != after.isUnderReview {
+            // A plan's first words aren't changes, and approving it settles the ones it had.
+            baseline = after
+            seenWords = []
+        }
         if let line = openLine, let before {
             // Lines above may have come or gone, so the open one is found again by its words.
             // One that was rewritten in place stays open.
             let found = PlanComment("open", on: line, of: before)?.line(in: after)
             openLine = found ?? (after.text(of: line) == nil ? nil : line)
         }
+    }
+
+    private static func isBlank(_ page: FeaturePage) -> Bool {
+        page.steps.isEmpty && (page.approach?.options ?? []).isEmpty
     }
 
     private func openFirstPage() {
@@ -216,6 +225,13 @@ final class PlansModel {
         openComments.filter { statuses[$0.id] == nil }
     }
 
+    /// Comments to copy while there is no conversation to send them to: all that Claude never had.
+    var commentsToCopy: [PlanComment] {
+        openComments.filter { comment in
+            if case .received = statuses[comment.id] { false } else { true }
+        }
+    }
+
     func sendComments() {
         guard let selection, let page else { return }
         save {
@@ -236,11 +252,11 @@ final class PlansModel {
         readMail()
     }
 
-    /// Puts every open comment on the clipboard as one message to paste into Claude.
+    /// Puts those comments on the clipboard as one message to paste into Claude.
     func copyComments() {
         guard let entry else { return }
         let path = (entry.url.path as NSString).abbreviatingWithTildeInPath
-        copy(PlanComment.message(openComments, page: entry.page, path: path))
+        copy(PlanComment.message(commentsToCopy, page: entry.page, path: path))
     }
 
     func copy(_ text: String) {

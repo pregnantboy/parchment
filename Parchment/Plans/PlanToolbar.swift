@@ -18,9 +18,7 @@ struct PlanToolbar: View {
             if let entry = model.entry {
                 place(entry)
                 Spacer(minLength: 0)
-                if entry.page.isUnderReview || !model.openComments.isEmpty {
-                    reviewButtons
-                }
+                reviewButtons(changes: entry.page.isUnderReview ? model.changedLines.count : 0)
                 moreMenu
                 if entry.page.isUnderReview {
                     approveButton
@@ -59,10 +57,9 @@ struct PlanToolbar: View {
     }
 
     /// Whole words where they fit, else symbols with a count.
-    private var reviewButtons: some View {
-        let changes = model.changedLines.count
+    private func reviewButtons(changes: Int) -> some View {
         let isLinked = model.conversation != nil
-        let comments = isLinked ? model.unsentComments.count : model.openComments.count
+        let comments = isLinked ? model.unsentComments.count : model.commentsToCopy.count
         let verb = isLinked ? "Send" : "Copy"
         let title = comments == 1 ? "\(verb) Comment" : "\(verb) \(comments) Comments"
         return ViewThatFits(in: .horizontal) {

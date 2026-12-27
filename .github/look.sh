@@ -90,7 +90,7 @@ echo "3. Review"
 press "Add Sample Plans"; sleep 2; shot c1-review; /tmp/ui hover 400 549; sleep 0.5; shot c1b-hover; /tmp/ui hover 5 5
 press "Send edits in small batches"; sleep 0.6; shot c2-step-open; /tmp/ui type "Can this be simpler?"; sleep 0.4; shot c3-typed; /tmp/ui key 36; sleep 0.8; press "Why?"; shot c4-commented
 press "Read only"; sleep 0.6; shot c5-cell-open; press "Why?"; esc; shot c6-commented
-press "Merged by item"; sleep 0.6; shot c7-picked-cell; esc
+press "Full offline database"; sleep 0.6; shot c7b-option; esc; press "Merged by item"; sleep 0.6; shot c7-picked-cell; esc
 press "Test with two phones"; sleep 1; shot c8-last-step; esc
 f="$HOME/Parchment/Sample Pantry/offline-lists.md"
 sed -i '' 's/Test with two phones in flight mode/Test with two phones, one offline/; s/Merged by item/Merged line by line/; s/Send edits in small batches when signal returns/Send edits one at a time/' "$f"; sleep 2.5; shot c9-changed
