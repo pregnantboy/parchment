@@ -45,7 +45,7 @@ nonisolated enum Palette {
         }
     }
 
-    private static func dynamic(
+    static func dynamic(
         light: UInt32,
         lightAlpha: Double = 1,
         dark: UInt32,

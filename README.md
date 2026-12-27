@@ -65,6 +65,15 @@ While Claude works on the file, the window is read-only and shows:
 - **The progress bar** along the top, in the pill and in the timeline has one piece per top-level task. A piece fills as the task's sub-steps (checkboxes indented under it) are ticked. A task marked in progress counts as half done, or as far as Claude's own todo list has got when that list breaks the task down. Blocked tasks are drawn dark. The bar can move back when Claude unticks a box or adds tasks. A glint runs along it while Claude works, and it is fainter when progress is only a guess ("Step 3 of 7").
 - **In the text:** new text inks in, changed lines get a vermilion mark in the margin, Claude's caret shows where it last wrote, the current task's circle pulses, ticked boxes fill in, and steps a helper works on are tagged with its name.
 
+### The Plans window
+
+**Window > Plans** (⌥⌘P) shows the feature pages Claude keeps in `~/Parchment/<project>/<feature>.md`: one Markdown file per feature, with `## Approach`, `## Steps`, `## Decisions` and `## Handoff` under a title and a one-line quote that says why.
+
+- **Before the first step starts**, the page compares the options, with the picked one lifted off the page and whatever rules an option out marked with a cross. Click any option, fact or step to comment on it. Lines Claude rewrites while the page is open get a coral dot until you click them.
+- **Once work starts**, it shows the step under way, what waits on you, what comes next and what was decided. The plan folds away, and the handoff notes stay hidden until you ask for them.
+
+Comments stay in Parchment (`~/Library/Application Support/Parchment/comments.json`) until you copy them with **Copy Comments** and paste them into Claude Code. Sending them from Parchment, and approving a plan from it, aren't built yet. Parchment never writes to the page itself.
+
 ### Task states
 
 Plans can mark each task with one of four boxes. Claude updates them as it works, and you can too:

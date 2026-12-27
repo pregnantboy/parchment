@@ -110,3 +110,29 @@ enum FeaturePageSamples {
     - The command is in `print_letter.example`, the layout in `pages.example`.
     """#
 }
+
+extension FeaturePageSamples {
+    /// A plan nobody has approved yet, so no step is started.
+    static let forReview = #"""
+    # Offline lists
+
+    > Lists go blank in the supermarket basement.
+
+    ## Approach
+
+    How should lists work offline?
+
+    | | Save on the phone (my pick) | Keep the last copy | Full offline database |
+    |---|---|---|---|
+    | With no signal | Works fully | ❌ Read only | Works fully |
+    | Time to build | 2 days | 3 hours | ❌ 2 weeks |
+
+    ## Steps
+
+    - [ ] Add a table for unsent edits
+    - [ ] Save every tap to the phone first
+      - [ ] Move the list screen over
+    - [ ] Send edits when signal returns
+    - [ ] Test with two phones in flight mode
+    """#
+}

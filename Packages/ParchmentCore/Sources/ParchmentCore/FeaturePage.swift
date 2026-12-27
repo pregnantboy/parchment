@@ -78,6 +78,20 @@ public struct FeaturePage: Hashable, Sendable {
 // MARK: - Where the work stands
 
 extension FeaturePage {
+    /// The decisions, led by the option that won unless the page already lists it as one.
+    public var decisionsWithApproach: [Decision] {
+        guard let approach, let pick = approach.pick, let question = approach.question else { return decisions }
+        let option = approach.options[pick]
+        let name = option.name.lowercased()
+        let isListed = decisions.contains { decision in
+            // "On the phone" is "Save on the phone" too.
+            let answer = decision.answer.lowercased()
+            return decision.question == question || answer.contains(name) || name.contains(answer)
+        }
+        guard !isListed else { return decisions }
+        return [Decision(question: question, answer: option.name, note: nil, maker: nil, range: option.range)] + decisions
+    }
+
     public enum Status: Hashable, Sendable {
         /// No steps yet.
         case empty
