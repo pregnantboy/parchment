@@ -87,7 +87,7 @@ struct PlansWindow: View {
             PlanPage(model: model, entry: entry)
                 .id(entry.id)
         } else if model.hasLoaded {
-            PlansEmptyView(hasPages: !model.library.entries.isEmpty)
+            PlansEmptyView(model: model)
         }
     }
 
@@ -125,7 +125,9 @@ struct PlansWindow: View {
 }
 
 private struct PlansEmptyView: View {
-    let hasPages: Bool
+    let model: PlansModel
+
+    private var hasPages: Bool { !model.library.entries.isEmpty }
 
     var body: some View {
         VStack(spacing: 14) {
@@ -138,9 +140,18 @@ private struct PlansEmptyView: View {
             Text(hasPages ? "Pick a plan" : "No plans yet")
                 .font(.system(size: 17, weight: .semibold))
             if !hasPages {
-                Text("Run /parchment:start in Claude Code and its plan shows up here.")
+                Text("Add three made-up plans to look around, or run /parchment:start in Claude Code to make your own.")
                     .foregroundStyle(Color.softSecondary)
                     .multilineTextAlignment(.center)
+                    .frame(maxWidth: 320)
+                Button("Add Sample Plans", action: model.addSamples)
+                    .buttonStyle(SoftButtonStyle(isProminent: true, height: 34))
+                    .help("Puts them in ~/Parchment, in folders that start with Sample")
+                if let error = model.samplesError {
+                    Text(error)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.softAccent)
+                }
             }
         }
         .padding(40)

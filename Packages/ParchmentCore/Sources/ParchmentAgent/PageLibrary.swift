@@ -57,6 +57,7 @@ public struct PageLibrary: Sendable {
     }
 
     /// Reads the files that are new or changed since last time. Returns false when nothing was.
+    @discardableResult
     public mutating func refresh() -> Bool {
         var found: [URL: (project: String, stamp: Stamp)] = [:]
         for item in contents(of: folder) {

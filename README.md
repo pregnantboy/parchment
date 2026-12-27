@@ -55,9 +55,9 @@ Parchment can show the plan Claude Code is working on, live, when Claude Code ru
 
 1. Open **Parchment > Settings** (⌘,) and click **Connect…** under Claude Code. Parchment shows the hook it adds to `~/.claude/settings.json` and saves a backup next to it. Restart any Claude Code sessions that are already running. If you connected with an older Parchment, Settings shows **Update…** instead: it replaces the hook with one that also reports what Claude says and asks.
    It also adds a short note to `~/.claude/CLAUDE.md` asking Claude to keep each task's box up to date (see below).
-2. Work with Claude Code as usual. When it writes a plan (in plan mode, or any Markdown file in a `plans` folder or with "plan" in its name), Parchment opens it in the background, one window per session.
+2. Work with Claude Code as usual. When it writes a plan (in plan mode, or any Markdown file in a `plans` folder or with "plan" in its name), Parchment follows along. No window opens by itself: open the file with File > Open to watch it.
 
-While Claude works on the file, the window is read-only and shows:
+While Claude works on a file you have open, its window is read-only and shows:
 
 - **The status pill:** who is working (and how many helpers), what they are doing, and progress such as "6 of 9" (from checkboxes or Claude's todo list) or "Step 3 of 7" (a guess from where Claude is editing). Anything that runs longer than ten seconds gets a timer, like "Running the tests 42s". A second line carries Claude's own words: the sentence it is writing while it works, and what its last message came down to once it stops (its closing question, if it asked one). When Claude waits, the pill says what for: "Needs your permission to run swift test", "Asks you: Which color?", "Waiting for you to approve the plan", "Waiting on 1 background task" or "Stopped: Rate limit reached". It shimmers while Claude works and goes still when it waits, on "Done", or on "Last update 6 min ago" (shown only when nothing is running).
 - **The activity timeline:** click the pill (or press ⇧⌘A) for the whole story of the session: what you asked, what Claude said, every action with how long it took and whether it worked (with the error if it failed), and what each helper was sent to do and reported back. The top shows a summary of the turn, such as "Working for 3m 05s · 4 files edited · 6 commands · 1 failed", and the helpers at work right now.
@@ -67,12 +67,14 @@ While Claude works on the file, the window is read-only and shows:
 
 ### The Plans window
 
-**Window > Plans** (⌥⌘P) shows the feature pages Claude keeps in `~/Parchment/<project>/<feature>.md`: one Markdown file per feature, with `## Approach`, `## Steps`, `## Decisions` and `## Handoff` under a title and a one-line quote that says why.
+Parchment opens on **Plans** (also Window > Plans, ⌥⌘P). It shows the feature pages Claude keeps in `~/Parchment/<project>/<feature>.md`: one Markdown file per feature, with `## Approach`, `## Steps`, `## Decisions` and `## Handoff` under a title and a one-line quote that says why.
 
 - **Before the first step starts**, the page compares the options, with the picked one lifted off the page and whatever rules an option out marked with a cross. Click any option, fact or step to comment on it. Lines Claude rewrites while the page is open get a coral dot until you click them.
 - **Once work starts**, it shows the step under way, what waits on you, what comes next and what was decided. The plan folds away, and the handoff notes stay hidden until you ask for them.
 
-Comments stay in Parchment (`~/Library/Application Support/Parchment/comments.json`) until you copy them with **Copy Comments** and paste them into Claude Code. Sending them from Parchment, and approving a plan from it, aren't built yet. Parchment never writes to the page itself.
+Comments stay in Parchment (`~/Library/Application Support/Parchment/comments.json`) until you copy them with **Copy Comments** and paste them into Claude Code. Sending them from Parchment, and approving a plan from it, aren't built yet. Parchment never changes a page itself. While the folder is empty, **Add Sample Plans** puts three made-up ones in it to try.
+
+The editor opens only when you open a file, or choose **Open as Markdown** from a page's More menu.
 
 ### Task states
 

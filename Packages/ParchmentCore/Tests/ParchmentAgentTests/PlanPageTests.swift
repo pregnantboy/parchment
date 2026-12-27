@@ -90,6 +90,24 @@ struct PageLibraryTests {
         }
     }
 
+    @Test func theSamplesShowEveryStage() throws {
+        try withFolder { folder in
+            try write("mine", to: "Sample Pantry/shared-lists.md", in: folder)
+            try SamplePlans.add(to: folder)
+            // A file the user already had is left alone.
+            #expect(try String(contentsOf: folder.appendingPathComponent("Sample Pantry/shared-lists.md"), encoding: .utf8) == "mine")
+            try FileManager.default.removeItem(at: folder.appendingPathComponent("Sample Pantry/shared-lists.md"))
+            try SamplePlans.add(to: folder)
+
+            var library = PageLibrary(folder: folder)
+            library.refresh()
+            #expect(library.projects.first?.entries.first?.page.isUnderReview == true)
+            #expect(library.projects.last?.entries.first?.page.status == .waiting)
+            #expect(library.finished.map(\.name) == ["Shared lists"])
+            #expect(library.entries.allSatisfy { $0.page.approach?.pick == 0 && $0.page.handoff != nil })
+        }
+    }
+
     @Test func aMissingFolderIsEmpty() {
         var library = PageLibrary(folder: URL(fileURLWithPath: "/nowhere/Parchment"))
         let changed9 = library.refresh()

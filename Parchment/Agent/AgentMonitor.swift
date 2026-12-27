@@ -3,7 +3,7 @@ import Observation
 import ParchmentAgent
 
 /// Follows Claude Code sessions through the events Parchment's hook drops into its inbox folder,
-/// opens the plans they write, and tells each window which session is working on its file.
+/// and tells each window which session is working on its file.
 @Observable
 final class AgentMonitor {
     static let shared = AgentMonitor()
@@ -17,8 +17,6 @@ final class AgentMonitor {
     /// (what Claude says, permission requests). Connecting again adds them.
     private(set) var needsUpdate = false
 
-    /// The plan window Parchment opened by itself for each session, so a newer plan can replace it.
-    @ObservationIgnored private var autoOpened: [String: URL] = [:]
     /// Files the user chose to stop following. Claude editing them again doesn't re-attach them;
     /// a new plan written to them does.
     @ObservationIgnored private var detached: Set<URL> = []
@@ -87,7 +85,10 @@ final class AgentMonitor {
         for effect in effects {
             switch effect {
             case .planChanged(let path):
-                openPlan(URL(fileURLWithPath: path).standardizedFileURL, sessionID: session.id)
+                // No window opens by itself, but one the user opens on this file follows along.
+                let url = URL(fileURLWithPath: path).standardizedFileURL
+                detached.remove(url)
+                followers[url] = session.id
             case .fileEdited(let path, _):
                 // Claude editing a Markdown file the user already has open makes it followed too.
                 let url = URL(fileURLWithPath: path).standardizedFileURL
@@ -101,44 +102,12 @@ final class AgentMonitor {
     /// Forgets sessions that ended an hour ago, or went quiet for half a day, unless a window
     /// still follows them.
     private func pruneSessions(now: Date) {
-        let followed = Set(followers.values)
+        let followed = Set(followers.filter { NSDocumentController.shared.document(for: $0.key) != nil }.values)
         for (id, session) in sessions where !followed.contains(id) {
             let quiet = now.timeIntervalSince(session.lastEventDate)
             if (session.status == .ended && quiet > 60 * 60) || quiet > 12 * 60 * 60 {
                 sessions[id] = nil
-                autoOpened[id] = nil
-            }
-        }
-    }
-
-    /// Opens the session's plan in the background, replacing the plan window Parchment opened
-    /// for the same session earlier.
-    private func openPlan(_ url: URL, sessionID: String) {
-        let documents = NSDocumentController.shared
-        detached.remove(url)
-        followers[url] = sessionID
-
-        if let previous = autoOpened[sessionID], previous != url {
-            autoOpened[sessionID] = nil
-            if followers[previous] == sessionID {
-                followers[previous] = nil
-            }
-            if let document = documents.document(for: previous), !document.isDocumentEdited {
-                document.close()
-            }
-        }
-        guard documents.document(for: url) == nil else { return }
-        autoOpened[sessionID] = url
-
-        let wasActive = NSApp.isActive
-        Task {
-            _ = try? await documents.openDocument(withContentsOf: url, display: true)
-            // Opened in the background (often right after `open -g` launched Parchment): close the
-            // blank page Parchment starts with, so only the plan shows.
-            if !wasActive {
-                for document in documents.documents where document.fileURL == nil && !document.isDocumentEdited {
-                    document.close()
-                }
+                followers = followers.filter { $0.value != id }
             }
         }
     }

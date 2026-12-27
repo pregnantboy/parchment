@@ -55,7 +55,9 @@ final class PlansModel {
 
     private func apply(_ updated: PageLibrary) {
         let before = page
+        let wasEmpty = library.entries.isEmpty
         library = updated
+        if wasEmpty && hasLoaded { return openFirstPage() }
         guard let after = page else {
             // The open page was deleted or renamed.
             if selection != nil { select(nil) }
@@ -82,6 +84,18 @@ final class PlansModel {
         seenWords = []
         closeLine()
         if let url { UserDefaults.standard.set(url.path, forKey: PreferenceKey.lastPlan) }
+    }
+
+    /// Why the samples couldn't be added.
+    private(set) var samplesError: String?
+
+    func addSamples() {
+        do {
+            try SamplePlans.add(to: library.folder)
+            samplesError = nil
+        } catch {
+            samplesError = "Parchment couldn\u{2019}t add the samples. \(error.localizedDescription)"
+        }
     }
 
     // MARK: Changed lines
