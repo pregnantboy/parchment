@@ -102,18 +102,6 @@ struct BlockParserTests {
         #expect(lines[1].range == MarkdownRange(location: 2, length: 0))
     }
 
-    @Test func blockPositionsGroupRelatedLines() {
-        let source = "```\ncode\n```\n> one\n> two\n\ntext"
-        let positions = MarkdownParser.lines(in: MarkdownText(source)).map(\.blockPosition)
-        #expect(positions == [.first, .middle, .last, .first, .last, .none, .none])
-    }
-
-    @Test func aPlainLineRightAfterAQuoteBelongsToIt() {
-        let source = "> one\ntwo"
-        let positions = MarkdownParser.lines(in: MarkdownText(source)).map(\.blockPosition)
-        #expect(positions == [.first, .last])
-    }
-
     private func continuations(_ source: String) -> [Bool] {
         MarkdownParser.lines(in: MarkdownText(source)).map(\.isContinuation)
     }
@@ -136,12 +124,6 @@ struct BlockParserTests {
         #expect(continuations("text\n> quote") == [false, false])
         #expect(continuations("```\na\nb\n```") == [false, false, false, false])
         #expect(continuations("text\n| a | b |\n|---|---|") == [false, false, false])
-    }
-
-    @Test func backToBackCodeBlocksStaySeparate() {
-        let source = "```\na\n```\n```\nb\n```"
-        let positions = MarkdownParser.lines(in: MarkdownText(source)).map(\.blockPosition)
-        #expect(positions == [.first, .middle, .last, .first, .middle, .last])
     }
 
     @Test func emptyDocumentHasOneBlankLine() {

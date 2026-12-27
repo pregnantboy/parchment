@@ -16,5 +16,4 @@ public enum SpanKind: Hashable, Sendable {
     /// The text of a checked task.
     case completedTask
     case tableHeader
-    case codeToken(CodeTokenKind)
 }

@@ -109,7 +109,6 @@ struct PlanToolbar: View {
 
     private var moreMenu: some View {
         Menu {
-            Button("Open as Markdown", systemImage: "pencil.line", action: model.openAsMarkdown)
             Button("Show in Finder", systemImage: "folder", action: model.showInFinder)
         } label: {
             Label("More", systemImage: "ellipsis")

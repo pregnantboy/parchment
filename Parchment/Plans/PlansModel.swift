@@ -191,11 +191,6 @@ final class PlansModel {
 
     // MARK: The file
 
-    func openAsMarkdown() {
-        guard let selection else { return }
-        Task { _ = try? await NSDocumentController.shared.openDocument(withContentsOf: selection, display: true) }
-    }
-
     func showInFinder() {
         guard let selection else { return }
         NSWorkspace.shared.activateFileViewerSelecting([selection])

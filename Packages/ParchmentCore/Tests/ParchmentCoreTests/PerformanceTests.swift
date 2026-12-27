@@ -40,18 +40,4 @@ struct PerformanceTests {
         #expect(elapsed < .seconds(2), "Full parse took \(elapsed)")
         print("Parsed \(Self.largeDocument.utf16.count) UTF-16 units into \(spanCount) spans in \(elapsed)")
     }
-
-    @Test func diffingAKeystrokeIsFast() {
-        let old = MarkdownText(Self.largeDocument)
-        let oldLines = MarkdownParser.lines(in: old)
-        let new = MarkdownText(Self.largeDocument + "x")
-        let clock = ContinuousClock()
-        var changed = 0..<0
-        let elapsed = clock.measure {
-            let newLines = MarkdownParser.lines(in: new)
-            changed = LineDiff.changedLines(old: old, oldLines: oldLines, new: new, newLines: newLines)
-        }
-        #expect(changed.count == 1)
-        print("Keystroke reparse and diff took \(elapsed)")
-    }
 }

@@ -30,7 +30,6 @@ enum Unit {
     static let backtick = scalar("`")
     static let openBrace = scalar("{")
     static let pipe = scalar("|")
-    static let closeBrace = scalar("}")
     static let tilde = scalar("~")
     static let lowerX = scalar("x")
     static let lowerH = scalar("h")
@@ -54,19 +53,6 @@ enum Unit {
     static func isASCIILetter(_ unit: UInt16?) -> Bool {
         guard let unit else { return false }
         return (unit >= 65 && unit <= 90) || (unit >= 97 && unit <= 122)
-    }
-
-    static func isUppercaseASCII(_ unit: UInt16?) -> Bool {
-        guard let unit else { return false }
-        return unit >= 65 && unit <= 90
-    }
-
-    static func isIdentifierStart(_ unit: UInt16?) -> Bool {
-        isASCIILetter(unit) || unit == underscore || unit == scalar("$") || unit == scalar("@")
-    }
-
-    static func isIdentifierPart(_ unit: UInt16?) -> Bool {
-        isASCIILetter(unit) || isDigit(unit) || unit == underscore || unit == scalar("$")
     }
 
     /// Letters and digits, including non-ASCII letters, used for intraword checks.

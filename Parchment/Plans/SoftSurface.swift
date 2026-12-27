@@ -3,19 +3,19 @@ import SwiftUI
 /// The look of the Plans window: one material shaped by light. Raised means it can be pressed or
 /// was picked, sunk means it holds something or rules an option out, and coral is the only color.
 extension Color {
-    static var softSurface: Color { Color(nsColor: Palette.dynamic(light: 0xE8EAEF, dark: 0x23262D)) }
-    static var softInk: Color { Color(nsColor: Palette.dynamic(light: 0x20232A, dark: 0xF3F4F6)) }
-    static var softSecondary: Color { Color(nsColor: Palette.dynamic(light: 0x565B67, dark: 0xA9ADB8)) }
-    static var softFaint: Color { Color(nsColor: Palette.dynamic(light: 0x8B909C, dark: 0x6D727E)) }
-    static var softHover: Color { Color(nsColor: Palette.dynamic(light: 0x1E2332, lightAlpha: 0.05, dark: 0xFFFFFF, darkAlpha: 0.045)) }
+    static var softSurface: Color { Color(light: 0xE8EAEF, dark: 0x23262D) }
+    static var softInk: Color { Color(light: 0x20232A, dark: 0xF3F4F6) }
+    static var softSecondary: Color { Color(light: 0x565B67, dark: 0xA9ADB8) }
+    static var softFaint: Color { Color(light: 0x8B909C, dark: 0x6D727E) }
+    static var softHover: Color { Color(light: 0x1E2332, lightAlpha: 0.05, dark: 0xFFFFFF, darkAlpha: 0.045) }
     /// Coral dark enough (or light enough) to read as text on the surface.
-    static var softAccent: Color { Color(nsColor: Palette.dynamic(light: 0xB13A15, dark: 0xFF8A64)) }
+    static var softAccent: Color { Color(light: 0xB13A15, dark: 0xFF8A64) }
     /// What fills a bar that isn't the picked option's.
-    static var softFill: Color { Color(nsColor: Palette.dynamic(light: 0x9AA0AD, dark: 0x5A5F6B)) }
+    static var softFill: Color { Color(light: 0x9AA0AD, dark: 0x5A5F6B) }
 
-    fileprivate static var softShade: Color { Color(nsColor: Palette.dynamic(light: 0xC3C8D3, dark: 0x15171B)) }
-    fileprivate static var softLight: Color { Color(nsColor: Palette.dynamic(light: 0xFFFFFF, dark: 0x30343E)) }
-    fileprivate static var softEdge: Color { Color(nsColor: Palette.dynamic(light: 0xFFFFFF, lightAlpha: 0.8, dark: 0xFFFFFF, darkAlpha: 0.06)) }
+    fileprivate static var softShade: Color { Color(light: 0xC3C8D3, dark: 0x15171B) }
+    fileprivate static var softLight: Color { Color(light: 0xFFFFFF, dark: 0x30343E) }
+    fileprivate static var softEdge: Color { Color(light: 0xFFFFFF, lightAlpha: 0.8, dark: 0xFFFFFF, darkAlpha: 0.06) }
 }
 
 extension LinearGradient {
@@ -26,7 +26,7 @@ extension LinearGradient {
 
     private static func vertical(_ top: UInt32, _ bottom: UInt32) -> LinearGradient {
         LinearGradient(
-            colors: [top, bottom].map { Color(nsColor: Palette.dynamic(light: $0, dark: $0)) },
+            colors: [top, bottom].map { Color(light: $0, dark: $0) },
             startPoint: .top,
             endPoint: .bottom
         )
@@ -160,5 +160,26 @@ struct SoftBar: View {
             }
             .frame(height: height)
             .accessibilityHidden(true)
+    }
+}
+
+extension Color {
+    /// Resolves again whenever the window turns light or dark.
+    fileprivate nonisolated init(light: UInt32, lightAlpha: Double = 1, dark: UInt32, darkAlpha: Double = 1) {
+        self.init(nsColor: NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            return .hex(isDark ? dark : light, alpha: isDark ? darkAlpha : lightAlpha)
+        })
+    }
+}
+
+extension NSColor {
+    fileprivate nonisolated static func hex(_ hex: UInt32, alpha: Double) -> NSColor {
+        NSColor(
+            srgbRed: Double((hex >> 16) & 0xFF) / 255,
+            green: Double((hex >> 8) & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255,
+            alpha: alpha
+        )
     }
 }

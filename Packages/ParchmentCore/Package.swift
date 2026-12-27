@@ -9,7 +9,7 @@ let package = Package(
         .library(name: "ParchmentAgent", targets: ["ParchmentAgent"])
     ],
     targets: [
-        // Markdown parsing and editing. Foundation-free.
+        // Reading Markdown and feature pages. Foundation-free.
         .target(name: "ParchmentCore"),
         // Following Claude Code sessions through hook events. Uses Foundation; builds on Linux too.
         .target(name: "ParchmentAgent", dependencies: ["ParchmentCore"]),

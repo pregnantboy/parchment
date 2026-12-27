@@ -2,7 +2,7 @@ import ParchmentAgent
 import ParchmentCore
 import SwiftUI
 
-/// Window > Plans: the features Claude is working on, and the open one as a page to compare,
+/// The features Claude is working on, and the open one as a page to compare,
 /// comment on and follow.
 struct PlansWindow: View {
     static let id = "plans"

@@ -7,21 +7,19 @@ public struct MarkdownLine: Hashable, Sendable {
     public var kind: LineKind
     /// Where inline content starts, after any block syntax such as `## ` or `- [ ] `.
     public var contentStart: Int
-    public var blockPosition: BlockPosition
     /// True when the line carries on the paragraph, list item or quote on the line above,
     /// as a hard-wrapped line does. Markdown joins the two with a space.
     public var isContinuation: Bool
 
-    public init(range: MarkdownRange, lineBreakLength: Int, kind: LineKind, contentStart: Int, blockPosition: BlockPosition = .none, isContinuation: Bool = false) {
+    public init(range: MarkdownRange, lineBreakLength: Int, kind: LineKind, contentStart: Int, isContinuation: Bool = false) {
         self.range = range
         self.lineBreakLength = lineBreakLength
         self.kind = kind
         self.contentStart = contentStart
-        self.blockPosition = blockPosition
         self.isContinuation = isContinuation
     }
 
-    /// The line including its line break, which is what paragraph attributes must cover.
+    /// The line including its line break.
     public var fullRange: MarkdownRange {
         MarkdownRange(location: range.location, length: range.length + lineBreakLength)
     }
