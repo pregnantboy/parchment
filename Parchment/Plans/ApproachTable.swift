@@ -33,7 +33,7 @@ struct ApproachTable: View {
     /// How much wider the column of names is than each column of facts beside it.
     private static let nameShare = 1.9
     /// Below this a fact of three or four words no longer fits on two lines.
-    private static let narrowestFact = 88.0
+    private static let narrowestFact = 84.0
 
     private var factWidth: Double { width / (Self.nameShare + Double(approach.criteria.count)) }
     private var optionsAreRows: Bool { factWidth >= Self.narrowestFact }

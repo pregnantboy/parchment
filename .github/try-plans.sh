@@ -118,7 +118,7 @@ burst list 9 & sleep 0.3; /tmp/ui press "Hide Plans" >/dev/null; wait; send list
 burst open 9 & sleep 0.3; /tmp/ui press "Share a trail" >/dev/null; wait; send open
 burst fold 9 & sleep 0.3; /tmp/ui press "Plan, 3 of 6" >/dev/null; wait; send fold
 press "Offline lists"
-for w in 1400 1180 1060 1000 940 880 820 760 700 640 560 420; do size $w 700; sleep 0.4; burst "w$w" 1; send "w$w"; /tmp/ui list | tail -1; done
+for w in 1024 940 860 802 798 700 620 560; do size $w 700; sleep 0.4; burst "w$w" 1; send "w$w"; /tmp/ui list | tail -1; done
 size 1080 480; sleep 0.6; shot 9-short; size 1080 760; sleep 0.6
 /tmp/ui click 480 560; sleep 0.7; shot 9-click; /tmp/ui key 53; sleep 0.5; shot 9-click-esc
 echo "10. The old hook"

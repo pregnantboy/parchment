@@ -108,8 +108,10 @@ struct PlansWindow: View {
 
     // MARK: Panels
 
-    private var isNarrow: Bool { width < 740 }
-    private var isTight: Bool { width < 1010 }
+    // A panel docks only where the page beside it keeps room for the options as rows, so the
+    // comparison doesn't turn on its side when a panel opens or the window gets smaller.
+    private var isNarrow: Bool { width < 800 }
+    private var isTight: Bool { width < 1056 }
     private var isListDocked: Bool { !isNarrow && showsList && !model.library.entries.isEmpty }
     private var isInspectorDocked: Bool { !isTight && showsInspector }
     private var panels: [Bool] { [isListDocked, isListOver, isInspectorDocked, isInspectorOver] }
