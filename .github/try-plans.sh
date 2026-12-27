@@ -22,52 +22,68 @@ case "type":
     for c in args[2].utf16 { for d in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: d); var u = c; e?.keyboardSetUnicodeString(stringLength: 1, unicodeString: &u); e?.post(tap: .cghidEventTap); usleep(15_000) } }
 case "key":
     for d in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(args[2])!, keyDown: d); if args.count > 3 { e?.flags = args[3] == "shift" ? .maskShift : .maskCommand }; e?.post(tap: .cghidEventTap); usleep(80_000) }
+case "tree", "press":
+    print("  trusted:", AXIsProcessTrusted())
+    guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "app.parchment.Parchment").first else { exit(0) }
+    func get(_ e: AXUIElement, _ a: String) -> Any? { var v: CFTypeRef?; AXUIElementCopyAttributeValue(e, a as CFString, &v); return v }
+    func label(_ e: AXUIElement) -> String { ["AXTitle", "AXDescription", "AXValue", "AXHelp"].compactMap { get(e, $0) as? String }.filter { !$0.isEmpty }.joined(separator: " | ") }
+    func walk(_ e: AXUIElement, _ depth: Int, _ visit: (AXUIElement, Int) -> Bool) -> Bool {
+        if visit(e, depth) { return true }
+        for c in get(e, "AXChildren") as? [AXUIElement] ?? [] where walk(c, depth + 1, visit) { return true }
+        return false
+    }
+    let root = AXUIElementCreateApplication(app.processIdentifier)
+    let windows = get(root, "AXWindows") as? [AXUIElement] ?? []
+    guard let window = windows.first(where: { (get($0, "AXTitle") as? String) == "Plans" }) ?? windows.first else { print("  no window"); exit(0) }
+    if args[1] == "tree" {
+        _ = walk(window, 0) { e, d in print(String(repeating: " ", count: d + 2) + (get(e, "AXRole") as? String ?? "?"), label(e).prefix(110)); return false }
+    } else {
+        let want = args[2]
+        // The words of a SwiftUI button can sit on a text inside it.
+        func holds(_ e: AXUIElement) -> Bool { walk(e, 0) { x, _ in label(x).contains(want) } }
+        let ok = walk(window, 0) { e, _ in
+            guard ["AXButton", "AXMenuButton"].contains(get(e, "AXRole") as? String ?? ""), holds(e) else { return false }
+            return AXUIElementPerformAction(e, "AXPress" as CFString) == .success
+        }
+        print("  press", want, ok ? "ok" : "NOT FOUND")
+    }
 default: break
 }
 S
 swiftc -O /tmp/ui.swift -o /tmp/ui || exit 1
-shot() { id=$(/tmp/ui id); if [ -n "$id" ]; then screencapture -x -l"$id" "shots/$1.png"; fi; screencapture -x "shots/$1-screen.png"; ls -la "shots/$1.png" 2>&1 | awk '{print "  shot", $5, $9}'; }
-press() { osascript -e "tell application \"System Events\" to tell process \"Parchment\" to click (first UI element of (entire contents of window 1) whose name is \"$1\" or description is \"$1\")" 2>&1 | cut -c1-160; }
-quit() { osascript -e 'tell application id "app.parchment.Parchment" to quit' 2>&1; sleep 3; pkill -x Parchment; sleep 1; }
+shot() {
+  id=$(/tmp/ui id); [ -n "$id" ] && screencapture -x -o -l"$id" "shots/$1.png"; [ -f "shots/$1.png" ] || return
+  sips -s format jpeg -s formatOptions 70 -Z 1024 "shots/$1.png" --out "/tmp/$1.jpg" >/dev/null 2>&1
+  echo "IMG $1 $(base64 -i "/tmp/$1.jpg" | tr -d '\n')"
+}
+press() { /tmp/ui press "$1"; sleep 1.5; }
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' 2>&1
-ls -la "$HOME/Parchment" 2>&1 | head -3
-
 echo "1. First launch, no pages"
-open -n "$APP"; sleep 8; pgrep -lx Parchment; /tmp/ui list; shot 1-empty
+open -n "$APP"; sleep 7; /tmp/ui list; shot 1-empty; /tmp/ui tree
 echo "2. Add Sample Plans"
-press "Add Sample Plans"; sleep 3; find "$HOME/Parchment" -name '*.md'
-[ -d "$HOME/Parchment" ] || { echo "  button by click"; /tmp/ui click 480 440; sleep 3; find "$HOME/Parchment" -name '*.md'; }
-sleep 2; shot 2-review
+press "Add Sample Plans"; sleep 2; find "$HOME/Parchment" -name '*.md'; shot 2-review; /tmp/ui tree
 echo "3. Comment on a step"
-osascript -e 'tell application "System Events" to tell process "Parchment" to get {role, name, description} of (entire contents of window 1)' 2>&1 | cut -c1-6000
-
-f=$(find "$HOME/Parchment" -name offline-lists.md)
-/tmp/ui click 480 540; sleep 2; shot 3-line
-/tmp/ui type "Can this be simpler?"; sleep 1; shot 3b-typed; /tmp/ui key 36 shift; /tmp/ui type "second line"; sleep 1; shot 3c-shift-return
-/tmp/ui key 36; sleep 2; shot 3d-sent
-cat "$HOME/Library/Application Support/Parchment/comments.json"
-echo "4. Claude rewrites a line"
-[ -n "$f" ] && { sed -i '' 's/Test with two phones in flight mode/Test with two phones, one offline/; s/Merged by item/Merged line by line/' "$f"; sleep 3; shot 4-changed; }
+press "Send edits in small batches"; shot 3-line
+/tmp/ui type "Can this be simpler?"; sleep 1; /tmp/ui key 36 shift; sleep 1; /tmp/ui type "Second line"; sleep 1; shot 3b-shift-return
+/tmp/ui key 36; sleep 1; shot 3c-sent
+cat "$HOME/Library/Application Support/Parchment/comments.json"; echo
+press "Read only"; press "Why?"; press "Copy 2 Comments"; pbpaste; echo; shot 3d-cell
+/tmp/ui key 53; sleep 1; shot 3e-escape
+echo "4. Claude rewrites lines"
+f="$HOME/Parchment/Sample Pantry/offline-lists.md"
+sed -i '' 's/Test with two phones in flight mode/Test with two phones, one offline/; s/Merged by item/Merged line by line/; s/Send edits in small batches when signal returns/Send edits one at a time/' "$f"; sleep 3; shot 4-changed
+press "Hide Inspector"; shot 4b-no-inspector; press "Show Inspector"
 echo "5. The one being built, and the finished one"
-/tmp/ui key 53; sleep 1
-/tmp/ui click 120 178; sleep 2; shot 5-building
-echo "6. Close the window, then click the Dock icon"
-osascript -e 'tell application "System Events" to tell process "Parchment" to click (first button of window 1 whose subrole is "AXCloseButton")' 2>&1 | cut -c1-120
-sleep 2; pgrep -lx Parchment; /tmp/ui list; open "$APP"; sleep 4; /tmp/ui list
-echo "7. Claude writes a plan"
-mkdir -p "$HOME/.claude/plans" "$HOME/Library/Application Support/Parchment/Inbox"
-printf '# A plan\n\n- [ ] One\n- [ ] Two\n' > "$HOME/.claude/plans/p.md"
-printf '{"session_id":"s1","hook_event_name":"PostToolUse","tool_name":"Write","tool_input":{"file_path":"%s"},"cwd":"/tmp"}' "$HOME/.claude/plans/p.md" > "$HOME/Library/Application Support/Parchment/Inbox/1-1.json"
-sleep 6; ls "$HOME/Library/Application Support/Parchment/Inbox"; /tmp/ui list
-echo "8. The user opens a file, quits, and starts again"
-open -a "$APP" "$HOME/.claude/plans/p.md"; sleep 4; /tmp/ui list; shot 8-document
-defaults write -g NSQuitAlwaysKeepsWindows -bool true
-osascript -e 'tell application id "app.parchment.Parchment" to quit' 2>&1; sleep 4; pgrep -lx Parchment || echo "  quit"
-open -n "$APP"; sleep 6; /tmp/ui list; shot 8b-restart
-echo "9. Light, and a narrow window"
-osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false' 2>&1; sleep 2; shot 9-light
-osascript -e 'tell application "System Events" to tell process "Parchment" to set size of window 1 to {620, 640}' 2>&1; sleep 2; shot 9b-narrow
-echo "10. Started with a file"
-quit; open -n -a "$APP" "$HOME/.claude/plans/p.md"; sleep 6; /tmp/ui list
+press "Share a trail"; shot 5-building; press "Show where a trail starts"; press "Plan"; press "Show"; shot 5b-open; /tmp/ui tree | tail -60
+press "Finished"; press "Shared lists"; shot 5c-finished
+echo "6. Light and narrow"
+osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false' 2>&1; sleep 1
+press "Offline lists"; shot 6-light
+osascript -e 'tell application "System Events" to tell process "Parchment" to set size of window 1 to {620, 640}' 2>&1; sleep 1; shot 6b-narrow
+press "Show Plans"; shot 6c-narrow-list; press "Hide Plans"
+press "Merge two people"; shot 6d-narrow-comment
+echo "7. Editor"
+osascript -e 'tell application "System Events" to tell process "Parchment" to set size of window 1 to {1024, 674}' 2>&1
+press "More"; shot 7-menu; /tmp/ui key 53
 echo "crashes:"; ls "$HOME/Library/Logs/DiagnosticReports" 2>/dev/null | grep -i parchment || echo "  none"
 exit 0
