@@ -1,74 +1,92 @@
 import AppKit
+import Observation
 import ParchmentAgent
 
-/// The Connect and Disconnect dialogs. Each says exactly what changes before changing it.
-enum ClaudeConnection {
-    /// - Parameter isUpdate: already connected by an older Parchment; the hook is replaced by
-    ///   the current one, which listens to more events.
-    static func confirmConnect(isUpdate: Bool = false) {
-        let monitor = AgentMonitor.shared
-        let alert = NSAlert()
-        alert.messageText = isUpdate ? "Update Parchment\u{2019}s Claude Code hook?" : "Connect Parchment to Claude Code?"
-        alert.informativeText = """
-        Parchment will \(isUpdate ? "replace its hook in" : "add the hook below to") \(monitor.settingsPath)\(isUpdate ? " with the one below" : ""), so Claude Code tells Parchment \
-        which plan it is writing, what it is doing, what it says and what it asks you. It also adds a short note to \
-        \(monitor.memoryPath) asking Claude to mark plan tasks as in progress [/], blocked [!] or \
-        done [x] as it works. Everything else in both files stays as it is, and a backup of each \
-        is saved next to it.
+/// The hook an earlier Parchment added to Claude Code, to show Claude's work in the editor.
+///
+/// The editor is gone and nothing reads those events yet, so all that's left here is to take the
+/// hook out again, and to keep what it sends from piling up until then.
+@Observable
+final class ClaudeConnection {
+    static let shared = ClaudeConnection()
 
-        Claude Code sessions that are already running need a restart to pick this up.
-        """
-        alert.accessoryView = codeView("\(monitor.settingsPath)\n\n\(monitor.hookPreview)\n\(monitor.memoryPath)\n\n\(InstructionsInstaller.instructions)")
-        alert.addButton(withTitle: isUpdate ? "Update" : "Connect")
-        alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        do {
-            try monitor.connect()
-        } catch {
-            showError(error, action: "connect to Claude Code")
+    /// Whether Parchment's hook is in Claude Code's settings.
+    private(set) var isConnected = false
+
+    @ObservationIgnored private let home = FileManager.default.homeDirectoryForCurrentUser
+    @ObservationIgnored private var emptyingTask: Task<Void, Never>?
+
+    /// Resolved, so a file that is a symlink into a dotfiles folder stays a symlink.
+    private var settingsURL: URL { HookInstaller.settingsURL(home: home).resolvingSymlinksInPath() }
+    private var memoryURL: URL { InstructionsInstaller.memoryURL(home: home).resolvingSymlinksInPath() }
+
+    private init() {}
+
+    func start() {
+        guard emptyingTask == nil else { return }
+        refresh()
+        // The hook writes a file per event for as long as Parchment runs.
+        let inbox = EventInbox(directory: HookInstaller.inboxURL(home: home))
+        emptyingTask = Task {
+            while !Task.isCancelled {
+                _ = inbox.drain()
+                try? await Task.sleep(for: .seconds(30))
+            }
         }
     }
 
-    static func confirmDisconnect() {
-        let monitor = AgentMonitor.shared
+    private func refresh() {
+        isConnected = HookInstaller.isInstalled(in: try? Data(contentsOf: settingsURL))
+    }
+
+    // MARK: Disconnecting
+
+    func confirmDisconnect() {
         let alert = NSAlert()
         alert.messageText = "Disconnect Parchment from Claude Code?"
-        alert.informativeText = "Parchment will remove only its own hook from \(monitor.settingsPath) and its own note from \(monitor.memoryPath). Plans already open stay open."
+        alert.informativeText = """
+        An earlier Parchment added a hook to ~/.claude/settings.json and a note to ~/.claude/CLAUDE.md. \
+        Plans works without them. Parchment removes only those two, and saves a backup next to each file.
+        """
         alert.addButton(withTitle: "Disconnect")
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         do {
-            try monitor.disconnect()
+            try disconnect()
         } catch {
-            showError(error, action: "disconnect from Claude Code")
+            showError(error)
         }
     }
 
-    private static func showError(_ error: any Error, action: String) {
+    /// Removes Parchment's hook from the settings and its block from `CLAUDE.md` (after saving a
+    /// backup of each) and deletes the script.
+    private func disconnect() throws {
+        if let settings = try? Data(contentsOf: settingsURL) {
+            let updated = try HookInstaller.removing(from: settings)
+            try settings.write(to: backup(of: settingsURL), options: .atomic)
+            try updated.write(to: settingsURL, options: .atomic)
+        }
+        if let memory = try? String(contentsOf: memoryURL, encoding: .utf8), InstructionsInstaller.isInstalled(in: memory) {
+            try Data(memory.utf8).write(to: backup(of: memoryURL), options: .atomic)
+            try Data(InstructionsInstaller.removing(from: memory).utf8).write(to: memoryURL, options: .atomic)
+        }
+        try? FileManager.default.removeItem(at: HookInstaller.scriptURL(home: home))
+        refresh()
+    }
+
+    private func backup(of url: URL) -> URL {
+        url.deletingLastPathComponent().appendingPathComponent(url.lastPathComponent + ".parchment-backup")
+    }
+
+    private func showError(_ error: any Error) {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Parchment couldn't \(action)."
+        alert.messageText = "Parchment couldn\u{2019}t disconnect from Claude Code."
         if let failure = error as? HookInstaller.Failure, failure == .unreadableSettings {
-            alert.informativeText = "\(AgentMonitor.shared.settingsPath) isn't valid JSON, so Parchment left it alone. Fix the file and try again."
+            alert.informativeText = "~/.claude/settings.json isn\u{2019}t valid JSON, so Parchment left it alone. Fix the file and try again."
         } else {
             alert.informativeText = error.localizedDescription
         }
         alert.runModal()
-    }
-
-    /// A small read-only, scrollable code view for the alert.
-    private static func codeView(_ text: String) -> NSView {
-        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: 460, height: 220))
-        scrollView.hasVerticalScroller = true
-        scrollView.borderType = .bezelBorder
-        let textView = NSTextView(frame: scrollView.contentView.bounds)
-        textView.autoresizingMask = [.width]
-        textView.isEditable = false
-        textView.isSelectable = true
-        textView.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        textView.textContainerInset = NSSize(width: 6, height: 6)
-        textView.string = text
-        scrollView.documentView = textView
-        return scrollView
     }
 }

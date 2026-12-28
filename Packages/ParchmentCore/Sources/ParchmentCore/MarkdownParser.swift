@@ -1,8 +1,7 @@
 /// Splits a document into classified lines and finds the inline spans inside each one.
 ///
-/// The parser is deliberately line-oriented, like the editors it takes after (Bear, iA Writer):
-/// a line's style depends only on its own text plus the fenced-code and table context around it.
-/// That keeps parsing linear and lets the editor restyle only the lines that changed.
+/// The parser is deliberately line-oriented: what a line is depends only on its own text plus
+/// the fenced-code and table context around it. That keeps parsing linear.
 public enum MarkdownParser {
     /// Classifies every line of `text`.
     public static func lines(in text: MarkdownText) -> [MarkdownLine] {
@@ -48,7 +47,6 @@ public enum MarkdownParser {
 
         markTables(in: &result, text: text)
         markContinuations(in: &result)
-        assignBlockPositions(in: &result)
         return result
     }
 
@@ -56,7 +54,7 @@ public enum MarkdownParser {
     public static func spans(for line: MarkdownLine, in text: MarkdownText) -> [MarkdownSpan] {
         var spans: [MarkdownSpan] = []
         switch line.kind {
-        case .blank:
+        case .blank, .code:
             break
 
         case .paragraph:
@@ -80,9 +78,6 @@ public enum MarkdownParser {
             if !line.range.isEmpty {
                 spans.append(MarkdownSpan(.syntax, line.range))
             }
-
-        case .code(let language):
-            CodeHighlighter.highlight(text, range: line.range, language: language, into: &spans)
 
         case .quote:
             spans.append(MarkdownSpan(.quoteMarker, line.prefixRange))
@@ -293,53 +288,6 @@ public enum MarkdownParser {
             default:
                 head = nil
             }
-        }
-    }
-
-    private enum Group {
-        case code, quote, table
-    }
-
-    private static func group(of line: MarkdownLine) -> Group? {
-        switch line.kind {
-        case .fence, .code: .code
-        case .quote: .quote
-        case .tableHeader, .tableDelimiter, .tableRow: .table
-        default: nil
-        }
-    }
-
-    /// Marks each line as the first, middle, or last line of its code block, quote, or table.
-    /// A plain line that continues a quote belongs to the quote.
-    private static func assignBlockPositions(in lines: inout [MarkdownLine]) {
-        var groups = lines.map(group(of:))
-        for index in lines.indices.dropFirst() where lines[index].isContinuation && groups[index - 1] == .quote {
-            groups[index] = .quote
-        }
-        var start = 0
-        while start < lines.count {
-            guard let kind = groups[start] else {
-                start += 1
-                continue
-            }
-            var end = start + 1
-            while end < lines.count, groups[end] == kind {
-                // A new opening fence or table header starts a new block.
-                if case .fence(_, true) = lines[end].kind { break }
-                if lines[end].kind == .tableHeader { break }
-                if case .fence(_, false) = lines[end - 1].kind { break }
-                end += 1
-            }
-            if end - start == 1 {
-                lines[start].blockPosition = .single
-            } else {
-                lines[start].blockPosition = .first
-                for index in (start + 1)..<(end - 1) {
-                    lines[index].blockPosition = .middle
-                }
-                lines[end - 1].blockPosition = .last
-            }
-            start = end
         }
     }
 }

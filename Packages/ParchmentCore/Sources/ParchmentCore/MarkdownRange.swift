@@ -23,10 +23,5 @@ public struct MarkdownRange: Hashable, Sendable, CustomStringConvertible {
         index >= location && index < upperBound
     }
 
-    /// True when the ranges overlap, or when an empty range sits inside or at the edge of the other.
-    public func touches(_ other: MarkdownRange) -> Bool {
-        other.location <= upperBound && location <= other.upperBound
-    }
-
     public var description: String { "{\(location), \(length)}" }
 }

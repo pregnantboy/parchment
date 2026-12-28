@@ -1,7 +1,7 @@
 import Testing
 @testable import ParchmentCore
 
-@Suite("Plan steps and text changes")
+@Suite("Plan steps")
 struct PlanTests {
     private func steps(_ string: String) -> [PlanStep] {
         let text = MarkdownText(string)
@@ -50,36 +50,5 @@ struct PlanTests {
         #expect(found[1].section.upperBound == string.utf16.count)
         #expect(PlanSteps.index(of: 12, in: found) == 0)
         #expect(PlanSteps.index(of: 20, in: found) == 1)
-    }
-
-    @Test func noChangeForEqualTexts() {
-        #expect(TextChange.between(old: MarkdownText("abc"), new: MarkdownText("abc")) == nil)
-    }
-
-    @Test func changeLeavesOutCommonEnds() {
-        let change = TextChange.between(old: MarkdownText("- [ ] one\n- [ ] two"), new: MarkdownText("- [ ] one\n- [x] two"))
-        #expect(change == TextChange(oldRange: MarkdownRange(location: 13, length: 1), newRange: MarkdownRange(location: 13, length: 1)))
-    }
-
-    @Test func insertionAndDeletion() {
-        #expect(TextChange.between(old: MarkdownText("ac"), new: MarkdownText("abc"))
-            == TextChange(oldRange: MarkdownRange(location: 1, length: 0), newRange: MarkdownRange(location: 1, length: 1)))
-        #expect(TextChange.between(old: MarkdownText("aaa"), new: MarkdownText("aa"))
-            == TextChange(oldRange: MarkdownRange(location: 2, length: 1), newRange: MarkdownRange(location: 2, length: 0)))
-    }
-
-    @Test func changeNeverSplitsASurrogatePair() {
-        // 😀 and 😃 share their high surrogate.
-        let change = TextChange.between(old: MarkdownText("a😀b"), new: MarkdownText("a😃b"))
-        #expect(change == TextChange(oldRange: MarkdownRange(location: 1, length: 2), newRange: MarkdownRange(location: 1, length: 2)))
-    }
-
-    @Test func offsetsMoveWithTheChange() {
-        let change = TextChange(oldRange: MarkdownRange(location: 5, length: 2), newRange: MarkdownRange(location: 5, length: 6))
-        #expect(change.map(3) == 3)
-        #expect(change.map(5) == 5)
-        #expect(change.map(6) == 11)
-        #expect(change.map(7) == 11)
-        #expect(change.map(10) == 14)
     }
 }

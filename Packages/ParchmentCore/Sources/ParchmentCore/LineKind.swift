@@ -17,13 +17,6 @@ public enum LineKind: Hashable, Sendable {
     /// A line holding nothing but an image, such as `![alt](photo.png)`.
     case image(source: String)
 
-    public var isCodeBlock: Bool {
-        switch self {
-        case .fence, .code: true
-        default: false
-        }
-    }
-
     public var isTable: Bool {
         switch self {
         case .tableHeader, .tableDelimiter, .tableRow: true

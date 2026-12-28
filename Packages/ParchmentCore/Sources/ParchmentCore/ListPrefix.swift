@@ -20,20 +20,6 @@ public struct ListPrefix: Hashable, Sendable {
     public var isTask: Bool { taskBox != nil }
     public var isChecked: Bool { taskState.isDone }
 
-    /// The marker the next item should use, without indentation.
-    public var continuation: String {
-        switch marker {
-        case .bullet(let unit):
-            let bullet = String(decoding: [unit], as: UTF16.self)
-            return isTask ? "\(bullet) [ ] " : "\(bullet) "
-        case .ordered(let number, let delimiter):
-            let suffix = String(decoding: [delimiter], as: UTF16.self)
-            return isTask ? "\(number + 1)\(suffix) [ ] " : "\(number + 1)\(suffix) "
-        case .quote:
-            return "> "
-        }
-    }
-
     /// Reads the list or quote syntax at the start of `line`, if there is any.
     public static func parse(_ text: MarkdownText, line: MarkdownRange) -> ListPrefix? {
         let end = line.upperBound

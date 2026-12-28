@@ -1,15 +1,13 @@
 # Parchment
 
-Parchment is a native Markdown editor for the Mac. It edits one pane of plain text and styles it live as you type: the Markdown symbols stay visible but fade back, so headings, lists, quotes, code and tables read like a finished page. It opens and saves ordinary `.md` files, supports several windows, and follows your light or dark appearance.
+Parchment shows the plans Claude Code is working on as pages you can compare, comment on and follow, in a native Mac window that matches your light or dark appearance.
 
-It is set in an old-style book serif. A reading mode (⇧⌘R) hides the Markdown symbols and locks the text, while checkboxes stay clickable and links open with a click. When the window is wide enough, the outline sits in a panel on the left.
+It reads the feature pages Claude keeps in `~/Parchment/<project>/<feature>.md`: one Markdown file per feature, with `## Approach`, `## Steps`, `## Decisions` and `## Handoff` under a title and a one-line quote that says why.
 
-Text size and line spacing are set in Parchment > Settings (15 pt and 1.5 by default; line spacing goes from 0.8 to 2.2).
+- **Before the first step starts**, the page compares the options, with the picked one lifted off the page and whatever rules an option out marked with a cross. Click any option, fact or step to comment on it. Lines Claude rewrites while the page is open get a coral dot until you click them.
+- **Once work starts**, it shows the step under way, what waits on you, what comes next and what was decided. The plan folds away, and the handoff notes stay hidden until you ask for them.
 
-Two effects give it a storybook feel, and each can be switched off in Parchment > Settings:
-
-- **Ink bleed**: new letters land as wet ink and settle (off while Reduce Motion is on).
-- **Ornaments**: wax-seal checkboxes, filigree rules, a decorative quote mark and diamond bullets.
+Comments stay in Parchment (`~/Library/Application Support/Parchment/comments.json`) until you copy them with **Copy Comments** and paste them into Claude Code. Sending them from Parchment, and approving a plan from it, aren't built yet. Parchment never changes a page: comment, and Claude rewrites it. While the folder is empty, **Add Sample Plans** puts three made-up ones in it to try.
 
 ## Requirements
 
@@ -49,80 +47,35 @@ gh release create v1.0.0 --generate-notes
 
 The tag sets the version the app reports (here 1.0.0). Pushing a tag alone publishes nothing; the release is what starts the build. The newest release is always at `releases/latest/download/Parchment.dmg` in this repository.
 
-## Watching Claude Code plans
+## Step states
 
-Parchment can show the plan Claude Code is working on, live, when Claude Code runs in a terminal on the same Mac.
+Each step in a plan has one of four boxes. Claude updates them as it works:
 
-1. Open **Parchment > Settings** (⌘,) and click **Connect…** under Claude Code. Parchment shows the hook it adds to `~/.claude/settings.json` and saves a backup next to it. Restart any Claude Code sessions that are already running. If you connected with an older Parchment, Settings shows **Update…** instead: it replaces the hook with one that also reports what Claude says and asks.
-   It also adds a short note to `~/.claude/CLAUDE.md` asking Claude to keep each task's box up to date (see below).
-2. Work with Claude Code as usual. When it writes a plan (in plan mode, or any Markdown file in a `plans` folder or with "plan" in its name), Parchment opens it in the background, one window per session.
-
-While Claude works on the file, the window is read-only and shows:
-
-- **The status pill:** who is working (and how many helpers), what they are doing, and progress such as "6 of 9" (from checkboxes or Claude's todo list) or "Step 3 of 7" (a guess from where Claude is editing). Anything that runs longer than ten seconds gets a timer, like "Running the tests 42s". A second line carries Claude's own words: the sentence it is writing while it works, and what its last message came down to once it stops (its closing question, if it asked one). When Claude waits, the pill says what for: "Needs your permission to run swift test", "Asks you: Which color?", "Waiting for you to approve the plan", "Waiting on 1 background task" or "Stopped: Rate limit reached". It shimmers while Claude works and goes still when it waits, on "Done", or on "Last update 6 min ago" (shown only when nothing is running).
-- **The activity timeline:** click the pill (or press ⇧⌘A) for the whole story of the session: what you asked, what Claude said, every action with how long it took and whether it worked (with the error if it failed), and what each helper was sent to do and reported back. The top shows a summary of the turn, such as "Working for 3m 05s · 4 files edited · 6 commands · 1 failed", and the helpers at work right now.
-- **Recent actions** above the pill, such as "Edited StatusPill.swift ✓", fading after a few seconds.
-- **The progress bar** along the top, in the pill and in the timeline has one piece per top-level task. A piece fills as the task's sub-steps (checkboxes indented under it) are ticked. A task marked in progress counts as half done, or as far as Claude's own todo list has got when that list breaks the task down. Blocked tasks are drawn dark. The bar can move back when Claude unticks a box or adds tasks. A glint runs along it while Claude works, and it is fainter when progress is only a guess ("Step 3 of 7").
-- **In the text:** new text inks in, changed lines get a vermilion mark in the margin, Claude's caret shows where it last wrote, the current task's circle pulses, ticked boxes fill in, and steps a helper works on are tagged with its name.
-
-### Task states
-
-Plans can mark each task with one of four boxes. Claude updates them as it works, and you can too:
-
-| Markdown | Meaning | Shown as |
-|---|---|---|
-| `- [ ]` | Not started | Empty circle |
-| `- [/]` | In progress | Half-filled vermilion circle |
-| `- [!]` | Blocked | Vermilion circle with a bar. Add the reason after the task, like `(blocked: needs an API key)` |
-| `- [x]` | Done | Filled circle (a wax seal with Ornaments on), text struck through |
-
-Clicking a circle ticks it, or unticks a done task. `[/]` and `[!]` are a common extension of Markdown: other apps, including GitHub, show them as plain text.
-
-**View > Follow Claude** scrolls to each change (it pauses for a few seconds after you scroll). **View > Stop Following Claude** makes the window an ordinary editable document. The window also becomes editable when the session ends. Turning on Reduce Motion in System Settings stops all the animation.
-
-To undo the setup, click **Disconnect…** in the same place; it removes only Parchment's hook and its note in `CLAUDE.md`.
-
-## Keyboard shortcuts
-
-| Action | Shortcut |
+| Markdown | Meaning |
 |---|---|
-| Bold | ⌘B |
-| Italic | ⌘I |
-| Strikethrough | ⇧⌘X |
-| Inline code | ⌥⌘C |
-| Link | ⌘K |
-| Body text | ⌘0 |
-| Heading 1 to 6 | ⌘1 to ⌘6 |
-| Toggle task | ⇧⌘L |
-| Indent | ⌘] |
-| Outdent | ⌘[ |
-| Find | ⌘F |
-| Find and replace | ⌥⌘F |
-| Next or previous match | ⌘G, ⇧⌘G |
-| Find the selected text | ⌘E |
-| Focus mode | ⇧⌘F |
-| Typewriter mode | ⇧⌘T |
-| Reading mode | ⇧⌘R |
-| Show or hide outline | ⇧⌘O |
-| Bigger text | ⌘+ |
-| Smaller text | ⌘− |
-| Actual size | ⌥⌘0 |
+| `- [ ]` | Not started |
+| `- [/]` | In progress |
+| `- [!]` | Blocked. The reason goes after the step, like `(blocked: needs an API key)` |
+| `- [x]` | Done |
+
+`[/]` and `[!]` are a common extension of Markdown: other apps, including GitHub, show them as plain text.
+
+## Coming from the Markdown editor
+
+Earlier versions of Parchment were a Markdown editor that could follow Claude Code through a hook. Both are gone. If you connected that hook, **Parchment > Disconnect from Claude Code…** removes it and its note in `~/.claude/CLAUDE.md`, and saves a backup next to each file.
 
 ## Project layout
 
 ```
 Parchment/                 App target
-  App/                     App entry point, menu commands, preferences
-  Document/                MarkdownDocument and the Markdown file type
-  Theme/                   Colors, fonts and layout metrics
-  Editor/                  Text view, styling and drawing
-  Window/                  Document window, status pill, outline
-  Agent/                   Following Claude Code: hook inbox, file watching, connect dialogs
+  App/                     App entry point and preferences
+  Plans/                   The Plans window
+  Agent/                   Removing the old Claude Code hook
   Resources/               Asset catalog
-Packages/ParchmentCore/    Markdown parsing and editing logic, plus ParchmentAgent
-                           (Claude Code hook events, sessions, plan progress)
+Packages/ParchmentCore/    Reading Markdown and feature pages, plus ParchmentAgent
+                           (finding pages, comments, Claude Code hook events and sessions)
 project.yml                XcodeGen project spec
-docs/plans/                Implementation plan
+docs/plans/                Plans for the earlier versions
 ```
 
 ## Running core tests

@@ -11,9 +11,6 @@ settings:
 packages:
   ParchmentCore:
     path: Packages/ParchmentCore
-  MarkdownUI:
-    url: https://github.com/gonzalezreal/swift-markdown-ui
-    from: 2.4.1
 targets:
   Parchment:
     type: application
@@ -28,7 +25,6 @@ targets:
         product: ParchmentCore
       - package: ParchmentCore
         product: ParchmentAgent
-      - package: MarkdownUI
     info:
       path: Parchment/Info.plist
       properties:
@@ -39,25 +35,6 @@ targets:
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
         LSApplicationCategoryType: public.app-category.productivity
         NSHumanReadableCopyright: Copyright © 2026 Parchment. All rights reserved.
-        CFBundleDocumentTypes:
-          - CFBundleTypeName: Markdown Document
-            CFBundleTypeRole: Editor
-            LSHandlerRank: Default
-            LSItemContentTypes:
-              - net.daringfireball.markdown
-              - public.plain-text
-        UTImportedTypeDeclarations:
-          - UTTypeIdentifier: net.daringfireball.markdown
-            UTTypeDescription: Markdown Document
-            UTTypeConformsTo:
-              - public.plain-text
-            UTTypeTagSpecification:
-              public.filename-extension:
-                - md
-                - markdown
-                - mdown
-                - mkd
-                - mkdn
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.parchment.Parchment

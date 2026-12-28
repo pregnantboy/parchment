@@ -4,7 +4,7 @@ extension FeaturePage {
         self.init(lines: MarkdownParser.lines(in: text), text: text)
     }
 
-    /// Reads a page from lines the editor has already parsed.
+    /// Reads a page from lines that are already parsed.
     public init(lines: [MarkdownLine], text: MarkdownText) {
         self = FeaturePageReader(lines: lines, text: text).page()
     }

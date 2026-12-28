@@ -4,25 +4,31 @@ import SwiftUI
 struct ParchmentApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
-    init() {
-        // With iCloud Drive on, document apps open the Open panel at launch. Turning this
-        // AppKit default off makes Parchment start on a blank page instead. Windows macOS
-        // restores from last time still come back as usual.
-        UserDefaults.standard.register(defaults: ["NSShowAppCentricOpenPanelInsteadOfUntitledFile": false])
-    }
-
     var body: some Scene {
-        DocumentGroup(newDocument: { MarkdownDocument() }) { configuration in
-            DocumentWindowView(document: configuration.document, fileURL: configuration.fileURL)
+        // The whole app is this window. A click on the Dock icon brings it back.
+        Window("Plans", id: PlansWindow.id) {
+            PlansWindow()
         }
+        .defaultLaunchBehavior(.presented)
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentMinSize)
+        .defaultSize(width: 1080, height: 760)
+        .keyboardShortcut("p", modifiers: [.command, .option])
         .commands {
-            ParchmentCommands()
+            ClaudeCommands()
         }
-        // Wide enough for the outline panel beside the text at the default text size.
-        .defaultSize(width: 1180, height: 820)
+    }
+}
 
-        Settings {
-            SettingsView()
+/// Parchment > Disconnect from Claude Code, for whoever connected an earlier Parchment.
+private struct ClaudeCommands: Commands {
+    private let connection = ClaudeConnection.shared
+
+    var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            if connection.isConnected {
+                Button("Disconnect from Claude Code\u{2026}", action: connection.confirmDisconnect)
+            }
         }
     }
 }
