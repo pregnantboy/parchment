@@ -11,7 +11,7 @@ let package = Package(
     targets: [
         // Reading Markdown and feature pages. Foundation-free.
         .target(name: "ParchmentCore"),
-        // Following Claude Code sessions through hook events. Uses Foundation; builds on Linux too.
+        // Finding pages, and talking to Claude Code about them. Uses Foundation; builds on Linux too.
         .target(name: "ParchmentAgent", dependencies: ["ParchmentCore"]),
         .testTarget(name: "ParchmentCoreTests", dependencies: ["ParchmentCore"]),
         .testTarget(name: "ParchmentAgentTests", dependencies: ["ParchmentAgent", "ParchmentCore"])

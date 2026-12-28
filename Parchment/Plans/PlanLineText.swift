@@ -8,10 +8,17 @@ struct PlanLineText: View {
     let line: FeaturePage.Line
     let text: String
 
+    /// How much room the marks after the words take.
+    static func marksWidth(_ model: PlansModel, _ line: FeaturePage.Line) -> Double {
+        (model.changedLines.contains(line) ? 14 : 0) + (model.comments(on: line).isEmpty ? 0 : 20)
+    }
+
     var body: some View {
         let isChanged = model.changedLines.contains(line)
         let comments = model.comments(on: line).count
         HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(text)
+                .fixedSize(horizontal: false, vertical: true)
             if isChanged {
                 Circle()
                     .fill(LinearGradient.softCoral)
@@ -19,8 +26,6 @@ struct PlanLineText: View {
                     .accessibilityLabel("Changed")
                     .transition(.opacity)
             }
-            Text(text)
-                .fixedSize(horizontal: false, vertical: true)
             if comments > 0 {
                 Image(systemName: "text.bubble.fill")
                     .font(.system(size: 11))

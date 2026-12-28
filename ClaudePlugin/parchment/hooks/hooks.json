@@ -1,0 +1,231 @@
+{
+  "description": "Keeps the feature page linked to the conversation and current, and brings in comments and approvals from Parchment",
+  "hooks": {
+    "UserPromptExpansion": [
+      {
+        "matcher": "parchment:start",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/page.py",
+              "start"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/page.py",
+              "session"
+            ],
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "/usr/bin/python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/page.py",
+              "listen"
+            ],
+            "timeout": 604800,
+            "asyncRewake": true
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/page.py",
+              "ended"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/page.py",
+              "asked"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/page.py",
+              "helper"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Read|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/page.py",
+              "allow"
+            ],
+            "timeout": 10,
+            "if": "Read(~/Parchment/**)"
+          },
+          {
+            "type": "command",
+            "command": "/usr/bin/python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/page.py",
+              "allow"
+            ],
+            "timeout": 10,
+            "if": "Edit(~/Parchment/**)"
+          },
+          {
+            "type": "command",
+            "command": "/usr/bin/python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/page.py",
+              "allow"
+            ],
+            "timeout": 10,
+            "if": "Write(~/Parchment/**)"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "ExitPlanMode|AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/page.py",
+              "gate"
+            ],
+            "timeout": 604800,
+            "statusMessage": "Waiting for you, here or in Parchment"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit|AskUserQuestion|ExitPlanMode",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/page.py",
+              "used"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolBatch": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/page.py",
+              "batch"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/page.py",
+              "stop"
+            ],
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "/usr/bin/python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/page.py",
+              "listen"
+            ],
+            "timeout": 604800,
+            "asyncRewake": true
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/page.py",
+              "halted"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/page.py",
+              "halted"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

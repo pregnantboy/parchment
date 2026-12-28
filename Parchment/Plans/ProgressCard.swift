@@ -1,4 +1,3 @@
-import ParchmentAgent
 import ParchmentCore
 import SwiftUI
 
@@ -6,31 +5,55 @@ import SwiftUI
 /// what waits on the user and what comes next.
 struct ProgressCard: View {
     let page: FeaturePage
+    let width: Double
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 14) {
-                StepMark(state: mark, number: current.flatMap(number), size: 36)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(current?.title ?? "All steps are done")
-                        .font(.system(size: 20, weight: .bold))
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
-                    Text(detail)
-                        .foregroundStyle(Color.softSecondary)
-                }
+        VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(current?.title ?? "All steps are done")
+                    .font(.system(size: 20, weight: .semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                Text(detail)
+                    .monospacedDigit()
+                    .foregroundStyle(Color.softSecondary)
             }
             bars
-            if !waitingElsewhere.isEmpty {
-                part("Waiting for you", waitingElsewhere)
-            }
-            if let next = page.next, next != current {
-                part("Next", [next])
+            if !parts.isEmpty {
+                let layout = width >= 460
+                    ? AnyLayout(HStackLayout(alignment: .top, spacing: PlanLayout.halfGap))
+                    : AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
+                layout {
+                    ForEach(parts, id: \.title) { part in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(part.title).softLabel()
+                            ForEach(part.steps) { row($0) }
+                        }
+                        .frame(width: width >= 460 ? PlanLayout.half(of: width) : nil, alignment: .leading)
+                    }
+                }
+                .padding(.top, 2)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(EdgeInsets(top: 18, leading: 20, bottom: 18, trailing: 20))
-        .soft(.raised, in: .rect(cornerRadius: 22))
+        .softBleed(.raised, vertical: 22)
+    }
+
+    /// What waits on the user while Claude works on another step, and what comes after this one.
+    private var parts: [(title: String, steps: [PlanStep])] {
+        let next = [page.next].compactMap(\.self).filter { $0 != current }
+        return [("Waiting for you", waitingElsewhere), ("Next", next)].filter { !$0.steps.isEmpty }
+    }
+
+    private func row(_ step: PlanStep) -> some View {
+        HStack(alignment: .top, spacing: PlanLayout.textInset - PlanLayout.mark) {
+            StepMark(state: step.taskState ?? .open, number: number(of: step))
+            Text(step.title)
+                .font(.system(size: 14))
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 3.5)
+        }
     }
 
     /// The step under way, else the one that waits, else the one to start next.
@@ -38,8 +61,6 @@ struct ProgressCard: View {
 
     /// Steps that wait on the user while Claude works on another.
     private var waitingElsewhere: [PlanStep] { page.waiting.filter { $0 != current } }
-
-    private var mark: TaskState { current.map { $0.taskState ?? .open } ?? .done }
 
     private var detail: String {
         let total = page.stepNumbers.count { $0 != nil }
@@ -58,30 +79,19 @@ struct ProgressCard: View {
     }
 
     private var bars: some View {
-        let progress = PlanProgress.make(steps: page.steps, todos: [], lastEdit: nil)
-        return HStack(spacing: progress.segments.count > 12 ? 4 : 10) {
-            ForEach(progress.segments.indices, id: \.self) { index in
-                let segment = progress.segments[index]
+        let segments = PlanSegment.segments(for: page.steps)
+        return HStack(spacing: segments.count > 12 ? 3 : 6) {
+            ForEach(segments.indices, id: \.self) { index in
+                let segment = segments[index]
                 SoftBar(
                     fill: segment.state == .blocked ? max(segment.fill, 0.5) : segment.fill,
                     isAccented: segment.state == .inProgress || segment.state == .blocked,
-                    height: progress.segments.count > 12 ? 14 : 26
+                    height: 10
                 )
             }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Progress")
         .accessibilityValue("\(page.doneCount) of \(page.stepCount) steps done")
-    }
-
-    private func part(_ title: String, _ steps: [PlanStep]) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title).softHeading()
-            ForEach(steps) { step in
-                Text(step.title)
-                    .font(.system(size: 14))
-                    .textSelection(.enabled)
-            }
-        }
     }
 }

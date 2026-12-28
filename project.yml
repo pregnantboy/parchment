@@ -20,6 +20,10 @@ targets:
       - path: Parchment
         excludes:
           - Info.plist
+      # What Connect to Claude Code installs, as it stands.
+      - path: ClaudePlugin
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: ParchmentCore
         product: ParchmentCore

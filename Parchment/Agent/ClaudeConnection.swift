@@ -2,91 +2,132 @@ import AppKit
 import Observation
 import ParchmentAgent
 
-/// The hook an earlier Parchment added to Claude Code, to show Claude's work in the editor.
-///
-/// The editor is gone and nothing reads those events yet, so all that's left here is to take the
-/// hook out again, and to keep what it sends from piling up until then.
+/// Connecting Parchment to Claude Code, which puts Parchment's plugin where Claude Code finds it.
 @Observable
 final class ClaudeConnection {
     static let shared = ClaudeConnection()
 
-    /// Whether Parchment's hook is in Claude Code's settings.
     private(set) var isConnected = false
+    /// Whether an earlier Parchment's hook is still there. Connecting takes it out, and so does disconnecting.
+    private(set) var hasOldHook = false
+    /// What the app asks or says about the connection.
+    var sheet: Sheet?
+    /// Where that shows: on the window the user asked from.
+    private var place = Place.plans
 
-    @ObservationIgnored private let home = FileManager.default.homeDirectoryForCurrentUser
-    @ObservationIgnored private var emptyingTask: Task<Void, Never>?
+    enum Place { case plans, settings }
 
-    /// Resolved, so a file that is a symlink into a dotfiles folder stays a symlink.
-    private var settingsURL: URL { HookInstaller.settingsURL(home: home).resolvingSymlinksInPath() }
-    private var memoryURL: URL { InstructionsInstaller.memoryURL(home: home).resolvingSymlinksInPath() }
+    var plansSheet: Sheet? {
+        get { place == .plans ? sheet : nil }
+        set { if place == .plans { sheet = newValue } }
+    }
 
-    private init() {}
+    var settingsSheet: Sheet? {
+        get { place == .settings ? sheet : nil }
+        set { if place == .settings { sheet = newValue } }
+    }
 
+    enum Sheet: Identifiable {
+        case connect(Changes)
+        case connected
+        case disconnect
+        case problem(Problem)
+
+        /// One sheet for all of them, so going from asking to done doesn't close and open it.
+        var id: Int { 0 }
+    }
+
+    /// What connecting changes besides adding the plugin.
+    struct Changes {
+        var takesOutOldHook: Bool
+        /// Other copies of the plugin, by their names in Claude Code.
+        var turnsOff: [String]
+    }
+
+    struct Problem {
+        var title: String
+        var text: String
+    }
+
+    @ObservationIgnored private let plugin: ClaudePlugin?
+
+    private init() {
+        plugin = Bundle.main.url(forResource: "ClaudePlugin", withExtension: nil).map {
+            ClaudePlugin(source: $0.appendingPathComponent(ClaudePlugin.name), home: FileManager.default.homeDirectoryForCurrentUser)
+        }
+    }
+
+    /// A newer Parchment brings its newer plugin along. It's Parchment's own folder, so it doesn't ask.
     func start() {
-        guard emptyingTask == nil else { return }
+        if let plugin, plugin.needsUpdate { try? plugin.update() }
         refresh()
-        // The hook writes a file per event for as long as Parchment runs.
-        let inbox = EventInbox(directory: HookInstaller.inboxURL(home: home))
-        emptyingTask = Task {
-            while !Task.isCancelled {
-                _ = inbox.drain()
-                try? await Task.sleep(for: .seconds(30))
-            }
+    }
+
+    /// Looks again, since the plugin can be removed from Claude Code's side too.
+    func refresh() {
+        let isInstalled = plugin?.isInstalled ?? false
+        if isConnected != isInstalled { isConnected = isInstalled }
+        let hasHook = plugin?.hasOldHook ?? false
+        if hasOldHook != hasHook { hasOldHook = hasHook }
+    }
+
+    // MARK: Asking first
+
+    func confirmConnect(in place: Place = .plans) {
+        self.place = place
+        guard let plugin else { return }
+        guard Self.hasPython else {
+            sheet = .problem(Problem(title: "Apple\u{2019}s command line tools are missing", text: "Run xcode-select --install in Terminal, then connect again."))
+            return
         }
+        sheet = .connect(Changes(takesOutOldHook: plugin.hasOldHook, turnsOff: plugin.otherCopies))
     }
 
-    private func refresh() {
-        isConnected = HookInstaller.isInstalled(in: try? Data(contentsOf: settingsURL))
+    func confirmDisconnect(in place: Place = .plans) {
+        self.place = place
+        if plugin != nil { sheet = .disconnect }
     }
 
-    // MARK: Disconnecting
+    // MARK: Doing it
 
-    func confirmDisconnect() {
-        let alert = NSAlert()
-        alert.messageText = "Disconnect Parchment from Claude Code?"
-        alert.informativeText = """
-        An earlier Parchment added a hook to ~/.claude/settings.json and a note to ~/.claude/CLAUDE.md. \
-        Plans works without them. Parchment removes only those two, and saves a backup next to each file.
-        """
-        alert.addButton(withTitle: "Disconnect")
-        alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+    func connect() {
+        change("connect to", then: .connected) { try plugin?.install() }
+    }
+
+    func disconnect() {
+        change("disconnect from", then: nil) { try plugin?.remove() }
+    }
+
+    func copy(_ command: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(command, forType: .string)
+    }
+
+    private func change(_ verb: String, then next: Sheet?, _ body: () throws -> Void) {
+        let title = "Parchment couldn\u{2019}t \(verb) Claude Code"
         do {
-            try disconnect()
+            try body()
+            sheet = next
+        } catch ClaudePlugin.Failure.unreadableSettings {
+            sheet = .problem(Problem(title: title, text: "~/.claude/settings.json isn\u{2019}t valid JSON, so Parchment left it alone. Fix the file and try again."))
+        } catch ClaudePlugin.Failure.folderTaken {
+            sheet = .problem(Problem(title: title, text: "There is already something else in ~/.claude/skills/parchment. Move it away and try again."))
         } catch {
-            showError(error)
+            sheet = .problem(Problem(title: title, text: error.localizedDescription))
         }
-    }
-
-    /// Removes Parchment's hook from the settings and its block from `CLAUDE.md` (after saving a
-    /// backup of each) and deletes the script.
-    private func disconnect() throws {
-        if let settings = try? Data(contentsOf: settingsURL) {
-            let updated = try HookInstaller.removing(from: settings)
-            try settings.write(to: backup(of: settingsURL), options: .atomic)
-            try updated.write(to: settingsURL, options: .atomic)
-        }
-        if let memory = try? String(contentsOf: memoryURL, encoding: .utf8), InstructionsInstaller.isInstalled(in: memory) {
-            try Data(memory.utf8).write(to: backup(of: memoryURL), options: .atomic)
-            try Data(InstructionsInstaller.removing(from: memory).utf8).write(to: memoryURL, options: .atomic)
-        }
-        try? FileManager.default.removeItem(at: HookInstaller.scriptURL(home: home))
         refresh()
     }
 
-    private func backup(of url: URL) -> URL {
-        url.deletingLastPathComponent().appendingPathComponent(url.lastPathComponent + ".parchment-backup")
-    }
-
-    private func showError(_ error: any Error) {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = "Parchment couldn\u{2019}t disconnect from Claude Code."
-        if let failure = error as? HookInstaller.Failure, failure == .unreadableSettings {
-            alert.informativeText = "~/.claude/settings.json isn\u{2019}t valid JSON, so Parchment left it alone. Fix the file and try again."
-        } else {
-            alert.informativeText = error.localizedDescription
-        }
-        alert.runModal()
+    /// The hooks run on the Python in Apple's command line tools. Without those, calling it puts
+    /// up an install dialog instead.
+    private static var hasPython: Bool {
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/xcode-select")
+        process.arguments = ["-p"]
+        process.standardOutput = Pipe()
+        process.standardError = Pipe()
+        guard (try? process.run()) != nil else { return false }
+        process.waitUntilExit()
+        return process.terminationStatus == 0
     }
 }

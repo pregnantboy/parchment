@@ -8,6 +8,7 @@ extension Color {
     static var softSecondary: Color { Color(light: 0x565B67, dark: 0xA9ADB8) }
     static var softFaint: Color { Color(light: 0x8B909C, dark: 0x6D727E) }
     static var softHover: Color { Color(light: 0x1E2332, lightAlpha: 0.05, dark: 0xFFFFFF, darkAlpha: 0.045) }
+    static var softLine: Color { Color(light: 0x1E2332, lightAlpha: 0.09, dark: 0xFFFFFF, darkAlpha: 0.07) }
     /// Coral dark enough (or light enough) to read as text on the surface.
     static var softAccent: Color { Color(light: 0xB13A15, dark: 0xFF8A64) }
     /// What fills a bar that isn't the picked option's.
@@ -62,6 +63,12 @@ struct SoftFill<S: InsettableShape>: View {
                 }
             }
             .overlay {
+                // Too small for their shadows to draw the edge.
+                if depth == .sunkLow {
+                    shape.strokeBorder(Color.softLine, lineWidth: 1)
+                }
+            }
+            .overlay {
                 // Shadows alone are too faint for Increase Contrast.
                 if contrast == .increased {
                     shape.strokeBorder(Color.softSecondary, lineWidth: 1)
@@ -98,12 +105,38 @@ extension View {
         background { SoftFill(depth: depth, shape: shape) }
     }
 
-    /// The small gray heading above each part of a page.
-    func softHeading() -> some View {
+    /// The small gray label above a group in the list, or above a step.
+    func softLabel() -> some View {
         font(.system(size: 12, weight: .medium))
             .foregroundStyle(Color.softSecondary)
-            .accessibilityAddTraits(.isHeader)
     }
+
+    /// A surface that reaches past the text around it, so the text on it keeps the page's left edge.
+    func softBleed(_ depth: SoftDepth, vertical: Double) -> some View {
+        padding(.vertical, vertical)
+            .padding(.horizontal, PlanLayout.bleed)
+            .soft(depth, in: .rect(cornerRadius: 18))
+            .padding(.horizontal, -PlanLayout.bleed)
+    }
+}
+
+/// The few measures every part of the window shares. A page has two left edges: `0` for titles
+/// and marks, and `textInset` for the words beside a mark.
+enum PlanLayout {
+    static let column = 760.0
+    static let sidePadding = 36.0
+    /// How far raised surfaces reach past the column.
+    static let bleed = 20.0
+    static let mark = 24.0
+    static let textInset = 36.0
+    /// The bar with the window's own buttons in it, and the line they all sit on.
+    static let barHeight = 60.0
+    static let windowButtonsLeading = 26.0
+    static let windowButtonsWidth = 60.0
+    static let panelInset = 10.0
+    static let halfGap = 24.0
+
+    static func half(of width: Double) -> Double { max((width - halfGap) / 2, 0) }
 }
 
 struct SoftButtonStyle: ButtonStyle {
@@ -136,6 +169,33 @@ struct SoftButtonStyle: ButtonStyle {
     private var labelColor: Color {
         if !isEnabled { return .softFaint }
         return isProminent ? .white : .softInk
+    }
+}
+
+/// Icons without a surface of their own until the pointer is on them.
+struct SoftIconStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        SoftIcon(isPressed: configuration.isPressed) { configuration.label }
+    }
+
+    private struct SoftIcon<Label: View>: View {
+        let isPressed: Bool
+        @ViewBuilder let label: Label
+        @State private var isHovering = false
+
+        var body: some View {
+            label
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(isHovering ? Color.softInk : Color.softSecondary)
+                .frame(width: 32, height: 32)
+                .background {
+                    if isHovering || isPressed {
+                        RoundedRectangle(cornerRadius: 10).fill(Color.softHover)
+                    }
+                }
+                .contentShape(.rect)
+                .onHover { isHovering = $0 }
+        }
     }
 }
 

@@ -5,35 +5,60 @@ import SwiftUI
 /// Every feature, grouped by project, with finished ones folded away at the end.
 struct PlanList: View {
     let model: PlansModel
+    let hide: () -> Void
 
     @State private var showsFinished = false
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(model.library.projects) { project in
-                    Text(project.name)
-                        .softHeading()
-                        .lineLimit(1)
-                        .padding(EdgeInsets(top: 12, leading: 9, bottom: 4, trailing: 9))
-                    ForEach(project.entries) { entry in
-                        row(entry)
-                    }
-                }
-                let finished = model.library.finished
-                if !finished.isEmpty {
-                    finishedHeader
-                    if isFinishedOpen {
-                        ForEach(finished) { entry in
+        VStack(spacing: 0) {
+            // On the same line as the window's own buttons, which sit on this panel.
+            HStack {
+                Spacer()
+                Button("Hide Plans", systemImage: "sidebar.left", action: hide)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(SoftIconStyle())
+                    .help("Hide Plans")
+            }
+            .padding(.trailing, 8)
+            .frame(height: 2 * (PlanLayout.barHeight / 2 - PlanLayout.panelInset))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(model.openProjects) { project in
+                        Text(model.name(of: project))
+                            .softLabel()
+                            .accessibilityAddTraits(.isHeader)
+                            .lineLimit(1)
+                            .padding(EdgeInsets(top: 20, leading: 10, bottom: 6, trailing: 10))
+                        ForEach(project.entries) { entry in
                             row(entry)
                         }
                     }
+                    let finished = model.finished
+                    if !finished.isEmpty {
+                        finishedHeader
+                        if isFinishedOpen {
+                            ForEach(finished) { entry in
+                                row(entry)
+                            }
+                        }
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(EdgeInsets(top: 0, leading: 10, bottom: 16, trailing: 10))
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(EdgeInsets(top: 0, leading: 11, bottom: 14, trailing: 11))
+            .scrollBounceBehavior(.basedOnSize)
+            if !ClaudeConnection.shared.isConnected {
+                Button {
+                    ClaudeConnection.shared.confirmConnect()
+                } label: {
+                    Text("Connect to Claude Code")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(SoftButtonStyle(height: 34))
+                .help("Lets Claude write plans here, and gets your comments and approvals to it")
+                .padding(16)
+            }
         }
-        .scrollBounceBehavior(.basedOnSize)
         .soft(.raised, in: .rect(cornerRadius: 20))
     }
 
@@ -45,18 +70,19 @@ struct PlanList: View {
         Button {
             showsFinished.toggle()
         } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 Text("Finished")
                 Image(systemName: "chevron.right")
                     .font(.system(size: 9, weight: .semibold))
                     .rotationEffect(.degrees(isFinishedOpen ? 90 : 0))
             }
-            .softHeading()
+            .softLabel()
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(.isHeader)
         .accessibilityValue(isFinishedOpen ? "Shown" : "Hidden")
-        .padding(EdgeInsets(top: 16, leading: 9, bottom: 4, trailing: 9))
+        .padding(EdgeInsets(top: 20, leading: 10, bottom: 6, trailing: 10))
     }
 
     private func row(_ entry: PageLibrary.Entry) -> some View {
@@ -75,23 +101,24 @@ private struct PlanListRow: View {
 
     var body: some View {
         Button(action: open) {
-            HStack(spacing: 7) {
-                Image(systemName: "doc.text")
-                    .foregroundStyle(isOpen ? Color.softAccent : Color.softSecondary)
+            HStack(spacing: 10) {
+                mark
+                    .frame(width: 14, height: 14)
+                    .accessibilityHidden(true)
                 Text(entry.name)
+                    .fontWeight(isOpen ? .medium : .regular)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 if let badge {
                     Text(badge)
-                        .font(.system(size: 11, weight: needsUser ? .semibold : .regular))
+                        .font(.system(size: 12))
                         .monospacedDigit()
                         .foregroundStyle(needsUser ? Color.softAccent : Color.softSecondary)
                         .fixedSize()
                 }
             }
-            .padding(.leading, 9)
-            .padding(.trailing, 11)
-            .frame(height: 34)
+            .padding(.horizontal, 10)
+            .frame(height: 36)
             .background {
                 if isOpen {
                     SoftFill(depth: .sunk, shape: .rect(cornerRadius: 12))
@@ -109,9 +136,35 @@ private struct PlanListRow: View {
 
     private var needsUser: Bool { entry.page.isUnderReview || entry.page.status == .waiting }
 
+    /// A coral dot where the user is needed, else how far the work is.
+    @ViewBuilder
+    private var mark: some View {
+        let page = entry.page
+        if needsUser {
+            Circle()
+                .fill(LinearGradient.softCoral)
+                .frame(width: 8, height: 8)
+        } else if page.status == .finished {
+            Image(systemName: "checkmark")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(Color.softSecondary)
+        } else {
+            let done = page.stepCount == 0 ? 0 : Double(page.doneCount) / Double(page.stepCount)
+            Circle()
+                .stroke(Color.softLine, lineWidth: 2.5)
+                .overlay {
+                    Circle()
+                        .trim(from: 0, to: done)
+                        .stroke(Color.softSecondary, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                .padding(1.5)
+        }
+    }
+
     private var badge: String? {
         let page = entry.page
-        if page.isUnderReview { return "Read" }
+        if page.isUnderReview { return "Review" }
         return switch page.status {
         case .waiting: "Waiting"
         case .working, .paused: "\(page.doneCount) of \(page.stepCount)"
