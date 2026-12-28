@@ -8,6 +8,10 @@ public struct Mailbox: Sendable {
     public struct Conversation: Equatable, Sendable {
         public enum State: String, Decodable, Sendable {
             case working
+            /// Said to be working, but silent for so long that it may not be: the Mac slept, or it hangs.
+            case quiet
+            /// Asked something in the terminal, like a permission. Its answer only shows once Claude goes on.
+            case permission
             /// Between turns. A comment wakes it.
             case idle
             /// Waiting for an answer about the plan.
@@ -66,13 +70,30 @@ public struct Mailbox: Sendable {
 
     /// The conversation to talk to about a page: the one asking about it, else the latest that is
     /// still open.
-    public func conversation(on page: URL) -> Conversation? {
-        let path = Self.realPath(page)
-        let sessions = files(in: folder.appendingPathComponent("sessions")).compactMap { decode(Session.self, at: $0) }
-            .filter { $0.page == path && $0.state != .ended && Self.isRunning($0.pid) }
-        let best = sessions.max { ($0.state == .asking ? 1 : 0, $0.at) < ($1.state == .asking ? 1 : 0, $1.at) }
-        return best.map { Conversation(state: $0.state) }
+    public func conversation(on page: URL, now: Date = Date()) -> Conversation? {
+        conversations(on: [page], now: now)[page]
     }
+
+    /// The same for many pages, reading each conversation's file once.
+    public func conversations(on pages: [URL], now: Date = Date()) -> [URL: Conversation] {
+        let sessions = files(in: folder.appendingPathComponent("sessions")).compactMap { decode(Session.self, at: $0) }
+            .filter { $0.state != .ended && Self.isRunning($0.pid, since: $0.at) }
+        guard !sessions.isEmpty else { return [:] }
+        let byPage = Dictionary(grouping: sessions, by: \.page)
+        var result: [URL: Conversation] = [:]
+        for page in pages {
+            let best = byPage[Self.realPath(page)]?
+                .max { ($0.state == .asking ? 1 : 0, $0.at) < ($1.state == .asking ? 1 : 0, $1.at) }
+            guard let best else { continue }
+            let isQuiet = best.state == .working && now.timeIntervalSince1970 - best.at > Self.longestSilence
+            result[page] = Conversation(state: isQuiet ? .quiet : best.state)
+        }
+        return result
+    }
+
+    /// A working Claude is heard from after every tool it uses, its helpers' included. Commands
+    /// stop after ten minutes unless they're told otherwise.
+    static let longestSilence = 15.0 * 60
 
     /// What became of each comment on a page that was sent.
     public func statuses(on page: URL) -> [PlanComment.ID: Status] {
@@ -149,8 +170,23 @@ public struct Mailbox: Sendable {
         return String(cString: real)
     }
 
-    /// Whether the terminal's claude is still there. One that crashed never said it ended.
-    private static func isRunning(_ pid: Int32) -> Bool {
-        pid > 0 && (kill(pid, 0) == 0 || errno == EPERM)
+    /// Whether the terminal's claude is still there. One that crashed never said it ended, and its
+    /// number may since have gone to a program that started later.
+    private static func isRunning(_ pid: Int32, since time: Double) -> Bool {
+        guard pid > 0, kill(pid, 0) == 0 || errno == EPERM else { return false }
+        return startTime(of: pid).map { $0 < time + 1 } ?? true
+    }
+
+    private static func startTime(of pid: Int32) -> Double? {
+        #if canImport(Darwin)
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var name = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        guard sysctl(&name, UInt32(name.count), &info, &size, nil, 0) == 0, size > 0 else { return nil }
+        let start = info.kp_proc.p_starttime
+        return Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000
+        #else
+        return nil
+        #endif
     }
 }

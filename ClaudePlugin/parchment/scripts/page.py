@@ -6,7 +6,8 @@ nothing until the user starts a page in that conversation with /parchment:start.
 Standard library only, Python 3.9 or later. No network. It writes pages in ~/Parchment and its own
 notes in ~/Library/Application Support/Parchment/Claude, which it shares with the app:
 
-  sessions/<conversation>.json   the page, and whether Claude is working, idle, asking or stopped
+  sessions/<conversation>.json   the page, and whether Claude is working, idle, asking, waiting
+                                 for a permission or stopped, and when it was last heard from
   outbox/<page>/<id>.json        a comment or an approval from the app that Claude hasn't had yet
   taken/<page>/<id>.json         the same once Claude has it, with the reply if there was one
 
@@ -550,15 +551,24 @@ def used(e):
     save(e, s)
 
 
-def batch(e):
-    """Between two steps of a working Claude: hand over what the user sent meanwhile."""
+def prompted(e):
+    """Claude, or a helper of it, puts a question to the user in the terminal. Nothing tells when they answer, so it shows until Claude goes on."""
     s = link(e)
-    if not s or e.get("agent_id"):
+    if s and e.get("tool_name") != "ExitPlanMode" and not the_question(e)[0]:
+        save(e, s, "permission")
+
+
+def batch(e):
+    """Between two steps of a working Claude: say it is still there, and hand over what the user sent meanwhile."""
+    s = link(e)
+    if not s:
         return
+    if e.get("agent_id"):
+        # A helper can't take comments, and a plan can be waiting for its answer beside it.
+        return save(e, s, "working" if s.get("state") == "permission" else None)
     # While planning, or answering a comment, the next one waits for its own turn.
     got = [] if planning(e) or s.get("answering") else comments(s)
-    if s.get("state") != "working" or got:
-        save(e, s, "working")
+    save(e, s, "working")
     if got:
         tell("PostToolBatch", together(got, s))
 
@@ -585,7 +595,7 @@ def stop(e):
 def main():
     waiting = {"listen": listen, "gate": gate}
     quick = {"start": start, "session": session, "ended": ended, "halted": halted, "asked": asked, "helper": helper,
-             "allow": allow, "used": used, "batch": batch, "stop": stop}
+             "allow": allow, "prompted": prompted, "used": used, "batch": batch, "stop": stop}
     e = json.load(sys.stdin)
     if sys.argv[1] in waiting:
         waiting[sys.argv[1]](e)

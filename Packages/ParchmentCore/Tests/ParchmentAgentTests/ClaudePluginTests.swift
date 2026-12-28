@@ -177,6 +177,48 @@ struct MailboxTests {
         }
     }
 
+    @Test func aQuestionInTheTerminalShowsUntilClaudeGoesOn() throws {
+        try started { home, page, mailbox in
+            _ = try hook("prompted", "PermissionRequest", home: home, ["tool_name": "Bash"])
+            #expect(mailbox.conversation(on: page)?.state == .permission)
+            _ = try hook("batch", "PostToolBatch", home: home)
+            #expect(mailbox.conversation(on: page)?.state == .working)
+            // A helper's question counts too, and is over when the helper goes on.
+            _ = try hook("prompted", "PermissionRequest", home: home, ["tool_name": "Bash", "agent_id": "a1"])
+            #expect(mailbox.conversation(on: page)?.state == .permission)
+            _ = try hook("batch", "PostToolBatch", home: home, ["agent_id": "a1"])
+            #expect(mailbox.conversation(on: page)?.state == .working)
+            // The plan's own question is gate()'s.
+            let question = ["questions": [["question": "Build this plan?"]]]
+            _ = try hook("prompted", "PermissionRequest", home: home, ["tool_name": "AskUserQuestion", "tool_input": question])
+            #expect(mailbox.conversation(on: page)?.state == .working)
+        }
+    }
+
+    @Test func aWorkingClaudeThatFallsSilentStopsCounting() throws {
+        try started { home, page, mailbox in
+            let later = Date().addingTimeInterval(Mailbox.longestSilence + 60)
+            #expect(mailbox.conversation(on: page, now: later)?.state == .quiet)
+            // One that waits for the user may take its time.
+            _ = try hook("stop", "Stop", home: home, ["stop_hook_active": true])
+            #expect(mailbox.conversation(on: page, now: later)?.state == .idle)
+        }
+    }
+
+    #if canImport(Darwin)
+    @Test func aProgramThatTookOverTheNumberIsNotClaude() throws {
+        try started { home, page, mailbox in
+            let folder = Mailbox.folder(home: home).appendingPathComponent("sessions")
+            let file = try #require(try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).first { $0.pathExtension == "json" })
+            var saved = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+            // Long before this test's own process, whose number it has, started.
+            saved["at"] = Date().timeIntervalSince1970 - 86_400
+            try JSONSerialization.data(withJSONObject: saved).write(to: file)
+            #expect(mailbox.conversation(on: page) == nil)
+        }
+    }
+    #endif
+
     @Test func aCommentReachesClaudeOnceAndItsReplyComesBack() throws {
         try started { home, page, mailbox in
             let read = FeaturePage(Self.text)

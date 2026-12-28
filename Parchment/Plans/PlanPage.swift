@@ -116,7 +116,7 @@ struct PlanPage: View {
     @ViewBuilder
     private func progress(_ page: FeaturePage, width: Double) -> some View {
         if !page.steps.isEmpty {
-            ProgressCard(page: page, width: width)
+            ProgressCard(page: page, width: width, isWorking: model.isWorking(on: entry))
         }
         if !page.decisionsWithApproach.isEmpty {
             PageSection(title: "Decisions") {
@@ -138,20 +138,31 @@ private struct ClaudeState: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Circle()
-                .fill(state == .asking ? AnyShapeStyle(LinearGradient.softCoral) : AnyShapeStyle(Color.softFill))
-                .frame(width: 8, height: 8)
+            Group {
+                if state == .working {
+                    WorkingRing(lineWidth: 2)
+                } else {
+                    Circle()
+                        .fill(needsUser ? AnyShapeStyle(LinearGradient.softCoral) : AnyShapeStyle(Color.softFill))
+                        .frame(width: 8, height: 8)
+                }
+            }
+            .frame(width: 12, height: 12)
             Text(words)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(state == .asking ? Color.softAccent : Color.softSecondary)
+                .foregroundStyle(needsUser ? Color.softAccent : Color.softSecondary)
         }
         .accessibilityElement(children: .combine)
     }
 
+    private var needsUser: Bool { state == .asking || state == .permission }
+
     private var words: String {
         switch state {
         case .asking: "Claude is waiting for you"
+        case .permission: "Claude asked something in the terminal"
         case .working: "Claude is working"
+        case .quiet: "Claude has gone quiet"
         case .idle: "Claude is listening"
         case .stopped: "Claude was stopped"
         case .ended: "Claude is gone"

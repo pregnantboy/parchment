@@ -139,6 +139,19 @@
             "statusMessage": "Waiting for you, here or in Parchment"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/page.py",
+              "prompted"
+            ],
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PostToolUse": [

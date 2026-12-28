@@ -1,6 +1,6 @@
 {
   "name": "parchment",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "One short page per feature, kept current by Claude, with your comments and approvals from the Parchment app.",
   "author": { "name": "Parchment" }
 }

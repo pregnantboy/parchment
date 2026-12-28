@@ -6,6 +6,8 @@ import SwiftUI
 struct ProgressCard: View {
     let page: FeaturePage
     let width: Double
+    /// Claude is at it right now.
+    let isWorking: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -88,6 +90,11 @@ struct ProgressCard: View {
                     isAccented: segment.state == .inProgress || segment.state == .blocked,
                     height: 10
                 )
+                .overlay {
+                    if isWorking && segment.state == .inProgress {
+                        WorkingGlint(fill: segment.fill)
+                    }
+                }
             }
         }
         .accessibilityElement(children: .ignore)

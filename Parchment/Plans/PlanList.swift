@@ -86,7 +86,7 @@ struct PlanList: View {
     }
 
     private func row(_ entry: PageLibrary.Entry) -> some View {
-        PlanListRow(entry: entry, isOpen: entry.url == model.selection) {
+        PlanListRow(entry: entry, isOpen: entry.url == model.selection, state: model.conversations[entry.url]?.state) {
             model.select(entry.url)
         }
     }
@@ -95,6 +95,8 @@ struct PlanList: View {
 private struct PlanListRow: View {
     let entry: PageLibrary.Entry
     let isOpen: Bool
+    /// What the conversation behind it is up to.
+    let state: Mailbox.Conversation.State?
     let open: () -> Void
 
     @State private var isHovering = false
@@ -134,13 +136,21 @@ private struct PlanListRow: View {
         .accessibilityAddTraits(isOpen ? .isSelected : [])
     }
 
-    private var needsUser: Bool { entry.page.isUnderReview || entry.page.status == .waiting }
+    private var isWorking: Bool { state == .working && entry.page.status != .finished }
 
-    /// A coral dot where the user is needed, else how far the work is.
+    private var needsUser: Bool {
+        if isWorking { return entry.page.status == .waiting }
+        return entry.page.isUnderReview || entry.page.status == .waiting || state == .asking || state == .permission
+    }
+
+    /// A turning ring while Claude is at it, a coral dot where the user is needed, else how far the work is.
     @ViewBuilder
     private var mark: some View {
         let page = entry.page
-        if needsUser {
+        if isWorking {
+            WorkingRing()
+                .padding(1)
+        } else if needsUser {
             Circle()
                 .fill(LinearGradient.softCoral)
                 .frame(width: 8, height: 8)
@@ -164,7 +174,9 @@ private struct PlanListRow: View {
 
     private var badge: String? {
         let page = entry.page
+        if isWorking && page.isUnderReview { return "Planning" }
         if page.isUnderReview { return "Review" }
+        if state == .asking || state == .permission { return "Waiting" }
         return switch page.status {
         case .waiting: "Waiting"
         case .working, .paused: "\(page.doneCount) of \(page.stepCount)"

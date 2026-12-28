@@ -146,7 +146,8 @@ struct PlanToolbar: View {
         return switch model.conversation?.state {
         case nil, .ended: "No Claude Code conversation has this page. Run /parchment:start in one."
         case .stopped: "Claude was stopped. Write to it in the terminal first."
-        case .working: "Claude is still working on the plan"
+        case .permission: "Claude asked something in the terminal. Answer it there first."
+        case .working, .quiet: "Claude is still working on the plan"
         case .asking, .idle: "Claude hasn\u{2019}t had all your comments yet"
         }
     }

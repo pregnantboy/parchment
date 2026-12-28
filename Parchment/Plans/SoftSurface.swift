@@ -10,7 +10,7 @@ extension Color {
     static var softHover: Color { Color(light: 0x1E2332, lightAlpha: 0.05, dark: 0xFFFFFF, darkAlpha: 0.045) }
     static var softLine: Color { Color(light: 0x1E2332, lightAlpha: 0.09, dark: 0xFFFFFF, darkAlpha: 0.07) }
     /// Coral dark enough (or light enough) to read as text on the surface.
-    static var softAccent: Color { Color(light: 0xB13A15, dark: 0xFF8A64) }
+    static var softAccent: Color { Color(light: 0xB8361A, dark: 0xFF7E60) }
     /// What fills a bar that isn't the picked option's.
     static var softFill: Color { Color(light: 0x9AA0AD, dark: 0x5A5F6B) }
 
@@ -21,9 +21,9 @@ extension Color {
 
 extension LinearGradient {
     /// For fills and badges, under white marks no smaller than a check.
-    static var softCoral: LinearGradient { vertical(0xFF8660, 0xEC5F38) }
+    static var softCoral: LinearGradient { vertical(0xFF7F5E, 0xF2542E) }
     /// Darker, for white words.
-    static var softCoralButton: LinearGradient { vertical(0xD3522B, 0xC94821) }
+    static var softCoralButton: LinearGradient { vertical(0xD2421F, 0xC23A18) }
 
     private static func vertical(_ top: UInt32, _ bottom: UInt32) -> LinearGradient {
         LinearGradient(

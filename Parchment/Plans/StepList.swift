@@ -67,6 +67,12 @@ private struct StepRow: View {
     private var row: some View {
         HStack(alignment: .top, spacing: PlanLayout.textInset - PlanLayout.mark) {
             StepMark(state: step.taskState ?? .open, number: number, isSelected: isOpen)
+                .overlay {
+                    if step.taskState == .inProgress && model.isWorkingOnOpenPage {
+                        WorkingRing(lineWidth: 1.5)
+                            .padding(-4)
+                    }
+                }
             VStack(alignment: .leading, spacing: 4) {
                 PlanLineText(model: model, line: line, text: step.title)
                     .font(.system(size: 14, weight: isOpen ? .semibold : .regular))

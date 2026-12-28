@@ -24,7 +24,10 @@ final class PlansModel {
     private(set) var saveError: String?
 
     /// The conversation that keeps the open page, while there is one.
-    private(set) var conversation: Mailbox.Conversation?
+    var conversation: Mailbox.Conversation? { selection.flatMap { conversations[$0] } }
+    var isWorkingOnOpenPage: Bool { entry.map(isWorking) ?? false }
+    /// The conversation behind each page that has one.
+    private(set) var conversations: [URL: Mailbox.Conversation] = [:]
     /// How far each comment on the open page has got.
     private(set) var statuses: [PlanComment.ID: Mailbox.Status] = [:]
     private(set) var isApproving = false
@@ -163,7 +166,7 @@ final class PlansModel {
 
     /// Whether a Claude Code conversation still keeps one of its pages.
     func isKept(_ project: PageLibrary.Project) -> Bool {
-        project.entries.contains { mailbox.conversation(on: $0.url) != nil }
+        project.entries.contains { conversations[$0.url] != nil }
     }
 
     /// Puts its files in the Trash. Its comments stay, in case it's put back.
@@ -292,12 +295,17 @@ final class PlansModel {
 
     // MARK: Claude
 
+    /// Whether Claude is at work on a page right now, which is when it moves.
+    func isWorking(on entry: PageLibrary.Entry) -> Bool {
+        conversations[entry.url]?.state == .working && entry.page.status != .finished
+    }
+
     private func readMail() {
-        let conversation = selection.flatMap { mailbox.conversation(on: $0) }
+        let conversations = mailbox.conversations(on: library.entries.map(\.url))
         let statuses = selection.map { mailbox.statuses(on: $0) } ?? [:]
         let isApproving = selection.map { mailbox.isApproving($0) } ?? false
         // Set only when they change, so the window isn't drawn again every second.
-        if self.conversation != conversation { self.conversation = conversation }
+        if self.conversations != conversations { self.conversations = conversations }
         if self.statuses != statuses { self.statuses = statuses }
         if self.isApproving != isApproving { self.isApproving = isApproving }
         // Claude had the comment and rewrote its line, so it's dealt with. The dot on the line says so.
