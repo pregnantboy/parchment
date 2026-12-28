@@ -7,7 +7,7 @@ public struct PageLibrary: Sendable {
     public struct Entry: Identifiable, Hashable, Sendable {
         public var id: URL { url }
         public var url: URL
-        /// The folder the page is in.
+        /// The name of the project's folder, or nothing for a page that isn't in one.
         public var project: String
         public var page: FeaturePage
         /// The file's own words.
@@ -17,9 +17,13 @@ public struct PageLibrary: Sendable {
     }
 
     public struct Project: Identifiable, Hashable, Sendable {
-        public var id: String { name }
-        public var name: String
+        /// The folder's name, or nothing for the pages that aren't in one.
+        public var id: String
         public var entries: [Entry]
+
+        static func name(ofFolder folder: String) -> String {
+            folder.isEmpty ? "Parchment" : folder
+        }
     }
 
     /// Changes whenever the file does, without reading it.
@@ -47,15 +51,14 @@ public struct PageLibrary: Sendable {
         entries.first { $0.url == url }
     }
 
-    /// Projects by name, each with its unfinished features by name.
+    /// Every project with a page in it, in no order of its own.
     public var projects: [Project] {
-        Dictionary(grouping: entries.filter { $0.page.status != .finished }, by: \.project)
-            .map { Project(name: $0.key, entries: $0.value) }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        Dictionary(grouping: entries, by: \.project).map { Project(id: $0.key, entries: $0.value) }
     }
 
-    public var finished: [Entry] {
-        entries.filter { $0.page.status == .finished }
+    /// What goes to the Trash when a project does: its folder, or just the pages where there is none.
+    public func files(of project: Project) -> [URL] {
+        project.id.isEmpty ? project.entries.map(\.url) : [folder.appendingPathComponent(project.id, isDirectory: true)]
     }
 
     /// Reads the files that are new or changed since last time. Returns false when nothing was.
@@ -68,7 +71,7 @@ public struct PageLibrary: Sendable {
                     found[file.url] = (item.url.lastPathComponent, file.stamp)
                 }
             } else if Self.isPage(item.url) {
-                found[item.url] = (folder.lastPathComponent, item.stamp)
+                found[item.url] = ("", item.stamp)
             }
         }
 

@@ -3,11 +3,15 @@ import Observation
 import ParchmentAgent
 import ParchmentCore
 
-/// What the Plans window shows: the pages in `~/Parchment`, the open one, what changed on it
-/// since the user opened it, their comments, and the Claude Code conversation behind it.
+/// What the windows show: the pages in `~/Parchment`, how their projects are arranged, the open
+/// page, what changed on it since the user opened it, their comments, and the Claude Code
+/// conversation behind it.
 @Observable
 final class PlansModel {
     private(set) var library: PageLibrary
+    private var list: ProjectList
+    /// Why the last change to the projects couldn't be saved.
+    private(set) var projectsError: String?
     private(set) var hasLoaded = false
     private(set) var selection: URL?
 
@@ -33,6 +37,7 @@ final class PlansModel {
 
     init(home: URL = FileManager.default.homeDirectoryForCurrentUser) {
         library = PageLibrary(folder: PageLibrary.folder(home: home))
+        list = ProjectList(file: ProjectList.file(home: home))
         store = CommentStore(file: CommentStore.file(home: home))
         mailbox = Mailbox(folder: Mailbox.folder(home: home), pages: PageLibrary.folder(home: home))
     }
@@ -42,10 +47,18 @@ final class PlansModel {
 
     // MARK: Following the files
 
-    /// Reads the folder every second for as long as the window is open. Claude's saves replace
+    @ObservationIgnored private var lastLook = ContinuousClock.now - .seconds(1)
+
+    /// Reads the folder every second for as long as a window is open. Claude's saves replace
     /// the file, and projects come and go, so looking again is simpler than watching each folder.
     func watch() async {
         while !Task.isCancelled {
+            // Both windows may be open, and one of them looking is enough.
+            guard ContinuousClock.now - lastLook > .milliseconds(900) else {
+                try? await Task.sleep(for: .milliseconds(200))
+                continue
+            }
+            lastLook = .now
             if let updated = await Self.refreshed(library) { apply(updated) }
             if !hasLoaded {
                 hasLoaded = true
@@ -92,7 +105,9 @@ final class PlansModel {
 
     private func openFirstPage() {
         let last = UserDefaults.standard.string(forKey: PreferenceKey.lastPlan)
-        let entry = library.entries.first { $0.url.path == last } ?? library.projects.first?.entries.first ?? library.finished.first
+        let entry = library.entries.first { $0.url.path == last && !list.isHidden($0.project) }
+            ?? openProjects.first?.entries.first
+            ?? finished.first
         select(entry?.url)
     }
 
@@ -105,6 +120,77 @@ final class PlansModel {
         closeLine()
         if let url { UserDefaults.standard.set(url.path, forKey: PreferenceKey.lastPlan) }
     }
+
+    // MARK: Projects
+
+    /// All of them, in the user's order.
+    var projects: [PageLibrary.Project] { list.arranged(library.projects) }
+
+    /// The ones that show, each with the plans still under way.
+    var openProjects: [PageLibrary.Project] {
+        projects.compactMap { project in
+            guard !list.isHidden(project.id) else { return nil }
+            var project = project
+            project.entries.removeAll { $0.page.status == .finished }
+            return project.entries.isEmpty ? nil : project
+        }
+    }
+
+    var finished: [PageLibrary.Entry] {
+        library.entries.filter { $0.page.status == .finished && !list.isHidden($0.project) }
+    }
+
+    /// Whether there is anything to list.
+    var hasPlans: Bool { library.entries.contains { !list.isHidden($0.project) } }
+
+    func name(of project: PageLibrary.Project) -> String { list.name(of: project) }
+    func projectName(of entry: PageLibrary.Entry) -> String { list.name(ofFolder: entry.project) }
+    func isHidden(_ project: PageLibrary.Project) -> Bool { list.isHidden(project.id) }
+
+    func rename(_ project: PageLibrary.Project, to name: String) {
+        change { try $0.rename(project.id, to: name) }
+    }
+
+    func arrange(_ order: [String]) {
+        change { try $0.arrange(order) }
+    }
+
+    func setHidden(_ isHidden: Bool, _ project: PageLibrary.Project) {
+        change { try $0.setHidden(isHidden, project.id) }
+        // The open page goes with its project, and comes back when nothing else is open.
+        if selection == nil || entry?.project == project.id && isHidden { openFirstPage() }
+    }
+
+    /// Whether a Claude Code conversation still keeps one of its pages.
+    func isKept(_ project: PageLibrary.Project) -> Bool {
+        project.entries.contains { mailbox.conversation(on: $0.url) != nil }
+    }
+
+    /// Puts its files in the Trash. Its comments stay, in case it's put back.
+    func remove(_ project: PageLibrary.Project) throws {
+        for file in library.files(of: project) where FileManager.default.fileExists(atPath: file.path) {
+            try FileManager.default.trashItem(at: file, resultingItemURL: nil)
+        }
+        change { try $0.removed(project.id) }
+        library.refresh()
+        if entry == nil { openFirstPage() }
+    }
+
+    func showInFinder(_ project: PageLibrary.Project) {
+        NSWorkspace.shared.activateFileViewerSelecting(library.files(of: project))
+    }
+
+    private func change(_ body: (inout ProjectList) throws -> Void) {
+        do {
+            try body(&list)
+            projectsError = nil
+        } catch {
+            // It still shows, but only until Parchment quits.
+            projectsError = "Parchment couldn\u{2019}t save this. \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: Samples
 
     /// Why the samples couldn't be added.
     private(set) var samplesError: String?

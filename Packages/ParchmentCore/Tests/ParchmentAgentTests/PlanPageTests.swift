@@ -33,7 +33,7 @@ private func write(_ text: String, to path: String, in folder: URL) throws {
 
 @Suite("Page library")
 struct PageLibraryTests {
-    @Test func groupsPagesByProjectAndKeepsFinishedOnesApart() throws {
+    @Test func groupsPagesByProject() throws {
         try withFolder { folder in
             try write(plan, to: "inkwell/print.md", in: folder)
             try write("# Dark mode\n## Steps\n- [x] Pick colours", to: "inkwell/dark.md", in: folder)
@@ -44,9 +44,9 @@ struct PageLibraryTests {
             var library = PageLibrary(folder: folder)
             let changed1 = library.refresh()
             #expect(changed1)
-            #expect(library.projects.map(\.name) == ["inkwell", "Trailhead"])
-            #expect(library.projects.map { $0.entries.map(\.name) } == [["Print a letter"], ["climb chart"]])
-            #expect(library.finished.map(\.name) == ["Dark mode"])
+            let projects = ProjectList(file: folder.appendingPathComponent(".projects.json")).arranged(library.projects)
+            #expect(projects.map(\.id) == ["inkwell", "Trailhead"])
+            #expect(projects.map { $0.entries.map(\.name) } == [["Dark mode", "Print a letter"], ["climb chart"]])
         }
     }
 
@@ -101,9 +101,10 @@ struct PageLibraryTests {
 
             var library = PageLibrary(folder: folder)
             library.refresh()
-            #expect(library.projects.first?.entries.first?.page.isUnderReview == true)
-            #expect(library.projects.last?.entries.first?.page.status == .waiting)
-            #expect(library.finished.map(\.name) == ["Shared lists"])
+            #expect(library.projects.count == 2)
+            #expect(library.entries.filter(\.page.isUnderReview).count == 1)
+            #expect(library.entries.filter { $0.page.status == .waiting }.count == 1)
+            #expect(library.entries.filter { $0.page.status == .finished }.map(\.name) == ["Shared lists"])
             #expect(library.entries.allSatisfy { $0.page.approach?.pick == 0 && $0.page.handoff != nil })
         }
     }
@@ -113,6 +114,78 @@ struct PageLibraryTests {
         let changed9 = library.refresh()
         #expect(!changed9)
         #expect(library.projects.isEmpty)
+    }
+}
+
+@Suite("Project list")
+struct ProjectListTests {
+    /// Three projects and a page beside them, with the list's file out of their way.
+    private func withProjects(_ body: (PageLibrary, URL) throws -> Void) throws {
+        try withFolder { folder in
+            for page in ["inkwell/print.md", "Trailhead/climb.md", "pantry/lists.md", "loose.md"] {
+                try write(plan, to: page, in: folder)
+            }
+            var library = PageLibrary(folder: folder)
+            library.refresh()
+            try body(library, folder.appendingPathComponent(".support/projects.json"))
+        }
+    }
+
+    @Test func keepsNamesOrderAndHiddenOnes() throws {
+        try withProjects { library, file in
+            var list = ProjectList(file: file)
+            #expect(list.arranged(library.projects).map(list.name(of:)) == ["inkwell", "pantry", "Parchment", "Trailhead"])
+
+            try list.arrange(["Trailhead", "inkwell"])
+            try list.rename("pantry", to: "  Weekly   shop ")
+            try list.setHidden(true, "inkwell")
+            list = ProjectList(file: file)
+            // The two that were never placed follow by name.
+            #expect(list.arranged(library.projects).map(list.name(of:)) == ["Trailhead", "inkwell", "Parchment", "Weekly shop"])
+            #expect(library.projects.filter { list.isHidden($0.id) }.map(\.id) == ["inkwell"])
+
+            try list.rename("pantry", to: " ")
+            #expect(list.name(ofFolder: "pantry") == "pantry")
+        }
+    }
+
+    @Test func aProjectThatIsAwayKeepsItsPlace() throws {
+        try withProjects { library, file in
+            var list = ProjectList(file: file)
+            try list.arrange(["pantry", "Trailhead", "inkwell"])
+            try list.arrange(["inkwell", "Trailhead"])
+            #expect(list.arranged(library.projects).map(\.id) == ["inkwell", "Trailhead", "pantry", ""])
+        }
+    }
+
+    @Test func aRemovedProjectCanComeBackAndShow() throws {
+        try withProjects { library, file in
+            var list = ProjectList(file: file)
+            try list.rename("inkwell", to: "Inkwell app")
+            try list.setHidden(true, "inkwell")
+            try list.removed("inkwell")
+            #expect(!list.isHidden("inkwell"))
+            #expect(list.name(ofFolder: "inkwell") == "Inkwell app")
+        }
+    }
+
+    @Test func removingTakesAFolderOrOnlyTheLoosePages() throws {
+        try withProjects { library, _ in
+            let files = library.projects.map { ($0.id, library.files(of: $0).map(\.path)) }
+            #expect(files.first { $0.0 == "inkwell" }?.1 == [library.folder.appendingPathComponent("inkwell").path])
+            // Never the whole of ~/Parchment.
+            #expect(files.first { $0.0.isEmpty }?.1 == [library.folder.appendingPathComponent("loose.md").path])
+        }
+    }
+
+    @Test func readsAFileWithPartsMissing() throws {
+        try withProjects { library, file in
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(#"{"order": ["pantry", "pantry"]}"#.utf8).write(to: file)
+            #expect(ProjectList(file: file).arranged(library.projects).first?.id == "pantry")
+            try Data("not json".utf8).write(to: file)
+            #expect(ProjectList(file: file).arranged(library.projects).first?.id == "inkwell")
+        }
     }
 }
 

@@ -4,10 +4,12 @@ import SwiftUI
 struct ParchmentApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
+    @State private var model = PlansModel()
+
     var body: some Scene {
-        // The whole app is this window. A click on the Dock icon brings it back.
+        // The whole app is this window, with its settings beside it. A click on the Dock icon brings it back.
         Window("Plans", id: PlansWindow.id) {
-            PlansWindow()
+            PlansWindow(model: model)
         }
         .defaultLaunchBehavior(.presented)
         .windowStyle(.hiddenTitleBar)
@@ -17,6 +19,11 @@ struct ParchmentApp: App {
         .commands {
             ClaudeCommands()
         }
+
+        Settings {
+            SettingsWindow(model: model)
+        }
+        .windowStyle(.hiddenTitleBar)
     }
 }
 
@@ -28,10 +35,10 @@ private struct ClaudeCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .appInfo) {
             if !connection.isConnected {
-                Button("Connect to Claude Code\u{2026}", action: { ask(connection.confirmConnect) })
+                Button("Connect to Claude Code\u{2026}", action: { ask { connection.confirmConnect() } })
             }
             if connection.isConnected || connection.hasOldHook {
-                Button("Disconnect from Claude Code\u{2026}", action: { ask(connection.confirmDisconnect) })
+                Button("Disconnect from Claude Code\u{2026}", action: { ask { connection.confirmDisconnect() } })
             }
         }
     }

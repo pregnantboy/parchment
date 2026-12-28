@@ -7,7 +7,8 @@ import SwiftUI
 struct PlansWindow: View {
     static let id = "plans"
 
-    @State private var model = PlansModel()
+    let model: PlansModel
+
     @State private var width = 1080.0
     /// The list laid over the page while the window is too narrow to dock it.
     @State private var isListOver = false
@@ -50,7 +51,7 @@ struct PlansWindow: View {
         .onChange(of: isNarrow) { isListOver = false }
         .onChange(of: model.selection) { isListOver = false }
         .onExitCommand(perform: model.closeLine)
-        .sheet(item: $connection.sheet) { sheet in
+        .sheet(item: $connection.plansSheet) { sheet in
             ConnectSheet(sheet: sheet)
         }
         .task { await model.watch() }
@@ -86,9 +87,9 @@ struct PlansWindow: View {
     // The list docks only where the page beside it keeps room for the options as rows, so the
     // comparison doesn't turn on its side when the list opens or the window gets smaller.
     private var isNarrow: Bool { width < 830 }
-    private var isListDocked: Bool { !isNarrow && showsList && !model.library.entries.isEmpty }
+    private var isListDocked: Bool { !isNarrow && showsList && model.hasPlans }
 
-    private var canShowList: Bool { !isListDocked && !model.library.entries.isEmpty }
+    private var canShowList: Bool { !isListDocked && model.hasPlans }
 
     private func toggleList() {
         if isNarrow { isListOver.toggle() } else { showsList.toggle() }

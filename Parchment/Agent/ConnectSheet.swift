@@ -17,13 +17,7 @@ struct ConnectSheet: View {
                 buttons { done("OK") }
             }
         }
-        .padding(28)
-        .frame(width: 440, alignment: .leading)
-        .fixedSize(horizontal: false, vertical: true)
-        .foregroundStyle(Color.softInk)
-        .font(.system(size: 13))
-        .background(Color.softSurface)
-        .presentationBackground(Color.softSurface)
+        .softSheet()
     }
 
     // MARK: The four
@@ -52,7 +46,7 @@ struct ConnectSheet: View {
         buttons {
             cancel
             Button("Connect", action: connection.connect)
-                .buttonStyle(SoftButtonStyle(isProminent: true, height: 34, sidePadding: 18))
+                .buttonStyle(SoftButtonStyle.sheetProminent)
                 .keyboardShortcut(.defaultAction)
         }
     }
@@ -83,7 +77,7 @@ struct ConnectSheet: View {
         buttons {
             cancel
             Button("Disconnect", action: connection.disconnect)
-                .buttonStyle(SoftButtonStyle(isProminent: true, height: 34, sidePadding: 18))
+                .buttonStyle(SoftButtonStyle.sheetProminent)
                 .keyboardShortcut(.defaultAction)
         }
     }
@@ -91,15 +85,7 @@ struct ConnectSheet: View {
     // MARK: Parts
 
     private func heading(_ title: String, _ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.system(size: 20, weight: .bold))
-                .accessibilityAddTraits(.isHeader)
-            Text(text)
-                .foregroundStyle(Color.softSecondary)
-                .lineSpacing(3)
-        }
-        .fixedSize(horizontal: false, vertical: true)
+        SheetHeading(title: title, text: text)
     }
 
     private func part(_ symbol: String, _ title: String, _ text: String) -> some View {
@@ -136,22 +122,18 @@ struct ConnectSheet: View {
     }
 
     private func buttons(@ViewBuilder _ content: () -> some View) -> some View {
-        HStack(spacing: 12) {
-            Spacer()
-            content()
-        }
-        .padding(.top, 26)
+        SheetButtons(content: content)
     }
 
     private var cancel: some View {
         Button("Cancel") { connection.sheet = nil }
-            .buttonStyle(SoftButtonStyle(height: 34, sidePadding: 18))
+            .buttonStyle(SoftButtonStyle.sheet)
             .keyboardShortcut(.cancelAction)
     }
 
     private func done(_ title: String) -> some View {
         Button(title) { connection.sheet = nil }
-            .buttonStyle(SoftButtonStyle(isProminent: true, height: 34, sidePadding: 18))
+            .buttonStyle(SoftButtonStyle.sheetProminent)
             .keyboardShortcut(.defaultAction)
     }
 }

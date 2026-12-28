@@ -43,7 +43,7 @@ struct PlanToolbar: View {
         let name = Text(entry.name).fontWeight(.medium)
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) {
-                Text(entry.project)
+                Text(model.projectName(of: entry))
                     .foregroundStyle(Color.softSecondary)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 9, weight: .semibold))

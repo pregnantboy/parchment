@@ -1,6 +1,6 @@
 # Parchment
 
-Parchment shows the plans Claude Code is working on as pages you can compare, comment on and follow, in a native Mac window that matches your light or dark appearance.
+Parchment shows the plans Claude Code is working on as pages you can compare, comment on and follow, in a native Mac window, light or dark.
 
 It reads the feature pages Claude keeps in `~/Parchment/<project>/<feature>.md`: one Markdown file per feature, with `## Approach`, `## Steps`, `## Decisions` and `## Handoff` under a title and a one-line quote that says why.
 
@@ -11,7 +11,7 @@ Parchment never changes a page: comment, and Claude rewrites it. While the folde
 
 ## Connecting to Claude Code
 
-Click **Connect to Claude Code…** in the Plans window or the Parchment menu. It copies one plugin to `~/.claude/skills/parchment`, where Claude Code finds it by itself. Conversations that are already open need `/reload-plugins`.
+Click **Connect to Claude Code…** in the Plans window, the Parchment menu or Settings. It copies one plugin to `~/.claude/skills/parchment`, where Claude Code finds it by itself. Conversations that are already open need `/reload-plugins`.
 
 1. Run `/parchment:start offline lists` in Claude Code. That conversation now keeps a page, and carries on with the same one after `/clear`.
 2. Claude writes the plan on the page and asks "Build this plan?". Answer in the terminal, or comment and press **Approve** in Parchment. In plan mode, Claude's own request for approval works the same way.
@@ -20,6 +20,16 @@ Click **Connect to Claude Code…** in the Plans window or the Parchment menu. I
 Without a conversation behind the page, comments wait in Parchment (`~/Library/Application Support/Parchment/comments.json`) until you send or copy them.
 
 The plugin does nothing in a conversation until you run `/parchment:start` there. It lets Claude read and edit that one page without asking you, uses no network, and needs the Python 3 in Apple's command line tools. **Disconnect from Claude Code…** removes it and leaves your pages.
+
+## Settings
+
+⌘, opens them:
+
+- **Claude Code:** connect or disconnect.
+- **Appearance:** match the Mac, light or dark.
+- **Projects:** drag to reorder, click a name to rename, or hide a project from the list. Removing one asks first, then moves its folder to the Trash.
+
+Names, order and hidden projects are Parchment's own (`~/Library/Application Support/Parchment/projects.json`). The folders in `~/Parchment` keep their names, because that is how Claude Code finds a project's pages again.
 
 ## Requirements
 
@@ -82,6 +92,7 @@ Earlier versions of Parchment were a Markdown editor that could follow Claude Co
 Parchment/                 App target
   App/                     App entry point and preferences
   Plans/                   The Plans window
+  Settings/                The Settings window
   Agent/                   The Connect and Disconnect dialogs
   Resources/               Asset catalog
 Packages/ParchmentCore/    Reading Markdown and feature pages, plus ParchmentAgent

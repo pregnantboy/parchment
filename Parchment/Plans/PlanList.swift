@@ -23,8 +23,8 @@ struct PlanList: View {
             .frame(height: 2 * (PlanLayout.barHeight / 2 - PlanLayout.panelInset))
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(model.library.projects) { project in
-                        Text(project.name)
+                    ForEach(model.openProjects) { project in
+                        Text(model.name(of: project))
                             .softLabel()
                             .accessibilityAddTraits(.isHeader)
                             .lineLimit(1)
@@ -33,7 +33,7 @@ struct PlanList: View {
                             row(entry)
                         }
                     }
-                    let finished = model.library.finished
+                    let finished = model.finished
                     if !finished.isEmpty {
                         finishedHeader
                         if isFinishedOpen {
@@ -48,7 +48,9 @@ struct PlanList: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             if !ClaudeConnection.shared.isConnected {
-                Button(action: ClaudeConnection.shared.confirmConnect) {
+                Button {
+                    ClaudeConnection.shared.confirmConnect()
+                } label: {
                     Text("Connect to Claude Code")
                         .frame(maxWidth: .infinity)
                 }

@@ -27,7 +27,7 @@ struct PlansEmptyView: View {
                 .padding(.bottom, 24)
                 HStack(spacing: 12) {
                     if !connection.isConnected {
-                        Button("Connect to Claude Code", action: connection.confirmConnect)
+                        Button("Connect to Claude Code") { connection.confirmConnect() }
                             .buttonStyle(SoftButtonStyle(isProminent: true, height: 36, sidePadding: 18))
                     }
                     Button("Add Sample Plans", action: model.addSamples)
@@ -43,6 +43,15 @@ struct PlansEmptyView: View {
             }
             .multilineTextAlignment(.center)
             .padding(EdgeInsets(top: 0, leading: 40, bottom: PlanLayout.barHeight, trailing: 40))
+        } else if !model.hasPlans {
+            VStack(spacing: 20) {
+                Text("Every project is hidden")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Color.softSecondary)
+                SettingsLink { Text("Choose Projects\u{2026}") }
+                    .buttonStyle(SoftButtonStyle.sheet)
+            }
+            .padding(.bottom, PlanLayout.barHeight)
         } else {
             Text("Pick a plan")
                 .font(.system(size: 14))

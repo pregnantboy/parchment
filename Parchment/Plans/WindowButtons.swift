@@ -39,6 +39,10 @@ private final class WindowButtonsView: NSView {
         guard buttons.count == 3, let bar = buttons[0].superview?.superview, let frame = bar.superview?.bounds else { return }
         isPlacing = true
         defer { isPlacing = false }
+        // The Settings window doesn't take these from its scene's style, and may put its own back.
+        if !window.styleMask.contains(.fullSizeContentView) { window.styleMask.insert(.fullSizeContentView) }
+        if !window.titlebarAppearsTransparent { window.titlebarAppearsTransparent = true }
+        if window.titleVisibility != .hidden { window.titleVisibility = .hidden }
         let height = PlanLayout.barHeight
         bar.frame = NSRect(x: 0, y: frame.height - height, width: frame.width, height: height)
         let step = buttons[1].frame.minX - buttons[0].frame.minX

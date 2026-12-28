@@ -10,8 +10,22 @@ final class ClaudeConnection {
     private(set) var isConnected = false
     /// Whether an earlier Parchment's hook is still there. Connecting takes it out, and so does disconnecting.
     private(set) var hasOldHook = false
-    /// What the window asks or says about the connection.
+    /// What the app asks or says about the connection.
     var sheet: Sheet?
+    /// Where that shows: on the window the user asked from.
+    private var place = Place.plans
+
+    enum Place { case plans, settings }
+
+    var plansSheet: Sheet? {
+        get { place == .plans ? sheet : nil }
+        set { if place == .plans { sheet = newValue } }
+    }
+
+    var settingsSheet: Sheet? {
+        get { place == .settings ? sheet : nil }
+        set { if place == .settings { sheet = newValue } }
+    }
 
     enum Sheet: Identifiable {
         case connect(Changes)
@@ -59,7 +73,8 @@ final class ClaudeConnection {
 
     // MARK: Asking first
 
-    func confirmConnect() {
+    func confirmConnect(in place: Place = .plans) {
+        self.place = place
         guard let plugin else { return }
         guard Self.hasPython else {
             sheet = .problem(Problem(title: "Apple\u{2019}s command line tools are missing", text: "Run xcode-select --install in Terminal, then connect again."))
@@ -68,7 +83,8 @@ final class ClaudeConnection {
         sheet = .connect(Changes(takesOutOldHook: plugin.hasOldHook, turnsOff: plugin.otherCopies))
     }
 
-    func confirmDisconnect() {
+    func confirmDisconnect(in place: Place = .plans) {
+        self.place = place
         if plugin != nil { sheet = .disconnect }
     }
 
