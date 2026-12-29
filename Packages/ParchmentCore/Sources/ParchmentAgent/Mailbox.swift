@@ -32,11 +32,19 @@ public struct Mailbox: Sendable {
         case received(reply: String?)
     }
 
-    private struct Session: Decodable {
+    fileprivate struct Session: Decodable, Sendable {
         var page: String
         var state: Conversation.State
         var pid: Int32
         var at: Double
+        var cwd: String?
+        var orca: Orca?
+
+        struct Orca: Decodable, Sendable {
+            var terminal: String?
+            var pane: String?
+            var worktree: String?
+        }
     }
 
     private struct Message: Codable {
@@ -71,24 +79,43 @@ public struct Mailbox: Sendable {
     /// The conversation to talk to about a page: the one asking about it, else the latest that is
     /// still open.
     public func conversation(on page: URL, now: Date = Date()) -> Conversation? {
-        conversations(on: [page], now: now)[page]
+        allConversations(now: now).open(on: page)
     }
 
-    /// The same for many pages, reading each conversation's file once.
-    public func conversations(on pages: [URL], now: Date = Date()) -> [URL: Conversation] {
-        let sessions = files(in: folder.appendingPathComponent("sessions")).compactMap { decode(Session.self, at: $0) }
-            .filter { $0.state != .ended && Self.isRunning($0.pid, since: $0.at) }
-        guard !sessions.isEmpty else { return [:] }
-        let byPage = Dictionary(grouping: sessions, by: \.page)
-        var result: [URL: Conversation] = [:]
-        for page in pages {
-            let best = byPage[Self.realPath(page)]?
-                .max { ($0.state == .asking ? 1 : 0, $0.at) < ($1.state == .asking ? 1 : 0, $1.at) }
-            guard let best else { continue }
-            let isQuiet = best.state == .working && now.timeIntervalSince1970 - best.at > Self.longestSilence
-            result[page] = Conversation(state: isQuiet ? .quiet : best.state)
+    /// Every conversation that ever kept a page, as their files are now.
+    public func allConversations(now: Date = Date()) -> Conversations {
+        Conversations(files(in: folder.appendingPathComponent("sessions")).compactMap { decode(Session.self, at: $0) }, now: now)
+    }
+
+    /// Each conversation's file read once, to answer for many pages.
+    public struct Conversations: Sendable {
+        private let sessions: [String: [Session]]
+        private let now: Date
+
+        fileprivate init(_ sessions: [Session], now: Date) {
+            self.sessions = Dictionary(grouping: sessions, by: \.page)
+            self.now = now
         }
-        return result
+
+        public func open(on page: URL) -> Conversation? {
+            guard let best = openSession(on: page) else { return nil }
+            let isQuiet = best.state == .working && now.timeIntervalSince1970 - best.at > Mailbox.longestSilence
+            return Conversation(state: isQuiet ? .quiet : best.state)
+        }
+
+        /// Where to find the page's conversation in Orca: the open one, else the latest, which may
+        /// have left its terminal open. Nil when it ran somewhere else.
+        public func place(of page: URL) -> Orca.Place? {
+            let session = openSession(on: page) ?? sessions[Mailbox.realPath(page)]?.max { $0.at < $1.at }
+            guard let session, let orca = session.orca else { return nil }
+            return Orca.Place(terminal: orca.terminal, pane: orca.pane, worktree: orca.worktree, folder: session.cwd)
+        }
+
+        private func openSession(on page: URL) -> Session? {
+            sessions[Mailbox.realPath(page)]?
+                .filter { $0.state != .ended && Mailbox.isRunning($0.pid, since: $0.at) }
+                .max { ($0.state == .asking ? 1 : 0, $0.at) < ($1.state == .asking ? 1 : 0, $1.at) }
+        }
     }
 
     /// A working Claude is heard from after every tool it uses, its helpers' included. Commands
@@ -159,7 +186,7 @@ public struct Mailbox: Sendable {
 
     /// The path as `page.py` writes it. Foundation's own way leaves out a leading `/private` on a
     /// Mac, and Python's doesn't. A page that is gone still has its folder's path.
-    private static func realPath(_ url: URL) -> String {
+    fileprivate static func realPath(_ url: URL) -> String {
         if let path = resolved(url.path) { return path }
         return (resolved(url.deletingLastPathComponent().path) ?? url.deletingLastPathComponent().path) + "/" + url.lastPathComponent
     }
@@ -172,7 +199,7 @@ public struct Mailbox: Sendable {
 
     /// Whether the terminal's claude is still there. One that crashed never said it ended, and its
     /// number may since have gone to a program that started later.
-    private static func isRunning(_ pid: Int32, since time: Double) -> Bool {
+    fileprivate static func isRunning(_ pid: Int32, since time: Double) -> Bool {
         guard pid > 0, kill(pid, 0) == 0 || errno == EPERM else { return false }
         return startTime(of: pid).map { $0 < time + 1 } ?? true
     }

@@ -19,6 +19,8 @@ Click **Connect to Claude Code…** in the Plans window, the Parchment menu or S
 2. Claude writes the plan on the page and asks "Build this plan?". Answer in the terminal, or comment and press **Approve** in Parchment. In plan mode, Claude's own request for approval works the same way.
 3. Each comment goes to Claude by itself. Claude rewrites the line, or its answer shows under the comment.
 
+For a conversation that runs in [Orca](https://orca.dev), the page has an **Orca** button that shows its terminal there, or its worktree once the terminal is closed. A right-click in the list does the same.
+
 Without a conversation behind the page, comments wait in Parchment (`~/Library/Application Support/Parchment/comments.json`) until you send or copy them.
 
 The plugin does nothing in a conversation until you run `/parchment:start` there. It lets Claude read and edit that one page without asking you, uses no network, and needs the Python 3 in Apple's command line tools. **Disconnect from Claude Code…** removes it and leaves your pages.

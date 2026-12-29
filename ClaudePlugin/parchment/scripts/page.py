@@ -7,7 +7,8 @@ Standard library only, Python 3.9 or later. No network. It writes pages in ~/Par
 notes in ~/Library/Application Support/Parchment/Claude, which it shares with the app:
 
   sessions/<conversation>.json   the page, and whether Claude is working, idle, asking, waiting
-                                 for a permission or stopped, and when it was last heard from
+                                 for a permission or stopped, when it was last heard from, and
+                                 its place in Orca if it runs there
   outbox/<page>/<id>.json        a comment or an approval from the app that Claude hasn't had yet
   taken/<page>/<id>.json         the same once Claude has it, with the reply if there was one
 
@@ -122,8 +123,18 @@ def save(e, s, state=None):
     if state:
         s["state"] = state
     # Claude Code starts this script itself, so the parent is the terminal's own claude.
-    s.update(pid=os.getppid(), at=time.time())
+    s.update(pid=os.getppid(), at=time.time(), orca=in_orca())
     write_json(session_file(e), s)
+
+
+def in_orca():
+    """Where Orca runs this conversation, so the app can take the user there. None anywhere else."""
+    env = os.environ
+    place = {"terminal": env.get("ORCA_TERMINAL_HANDLE"), "pane": env.get("ORCA_AGENT_PANE") or env.get("ORCA_PANE_KEY"),
+             "worktree": env.get("ORCA_WORKTREE_ID")}
+    place = {k: v for k, v in place.items() if v}
+    # A chat in Orca has no terminal. It opens the folder's worktree instead.
+    return place if place or env.get("ORCA_AGENT_SESSION_ID") else None
 
 
 def tell(event, text):

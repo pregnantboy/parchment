@@ -28,6 +28,8 @@ final class PlansModel {
     var isWorkingOnOpenPage: Bool { entry.map(isWorking) ?? false }
     /// The conversation behind each page that has one.
     private(set) var conversations: [URL: Mailbox.Conversation] = [:]
+    /// Where in Orca each page's conversation runs, or ran last.
+    private(set) var orcaPlaces: [URL: Orca.Place] = [:]
     /// How far each comment on the open page has got.
     private(set) var statuses: [PlanComment.ID: Mailbox.Status] = [:]
     private(set) var isApproving = false
@@ -301,11 +303,14 @@ final class PlansModel {
     }
 
     private func readMail() {
-        let conversations = mailbox.conversations(on: library.entries.map(\.url))
+        let all = mailbox.allConversations(), pages = library.entries.map(\.url)
+        let conversations = Dictionary(uniqueKeysWithValues: pages.compactMap { page in all.open(on: page).map { (page, $0) } })
+        let orcaPlaces = Dictionary(uniqueKeysWithValues: pages.compactMap { page in all.place(of: page).map { (page, $0) } })
         let statuses = selection.map { mailbox.statuses(on: $0) } ?? [:]
         let isApproving = selection.map { mailbox.isApproving($0) } ?? false
         // Set only when they change, so the window isn't drawn again every second.
         if self.conversations != conversations { self.conversations = conversations }
+        if self.orcaPlaces != orcaPlaces { self.orcaPlaces = orcaPlaces }
         if self.statuses != statuses { self.statuses = statuses }
         if self.isApproving != isApproving { self.isApproving = isApproving }
         // Claude had the comment and rewrote its line, so it's dealt with. The dot on the line says so.
@@ -344,6 +349,40 @@ final class PlansModel {
         guard let selection, let entry else { return }
         save { try mailbox.approve(selection, as: entry.text) }
         readMail()
+    }
+
+    // MARK: Orca
+
+    /// Set when Orca couldn't show a conversation, until the user has read why.
+    private(set) var orcaProblem: OrcaProblem?
+    var hasOrcaProblem: Bool {
+        get { orcaProblem != nil }
+        set { if !newValue { orcaProblem = nil } }
+    }
+
+    private var isOpeningOrca = false
+
+    enum OrcaProblem {
+        case missing, notFound
+    }
+
+    /// Whether a page's conversation is one Orca can show.
+    func isInOrca(_ url: URL) -> Bool { orcaPlaces[url] != nil }
+
+    /// Brings Orca to the front with the conversation's terminal in view.
+    func openInOrca(_ url: URL) async {
+        guard let place = orcaPlaces[url], !isOpeningOrca else { return }
+        isOpeningOrca = true
+        defer { isOpeningOrca = false }
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: Orca.bundleIdentifier).first
+        guard let app = running?.bundleURL ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: Orca.bundleIdentifier) else {
+            return orcaProblem = .missing
+        }
+        // First, so the click does something at once.
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        _ = try? await NSWorkspace.shared.openApplication(at: app, configuration: configuration)
+        if await Orca(app: app).show(place, isStarting: running == nil) == nil { orcaProblem = .notFound }
     }
 
     /// Puts those comments on the clipboard as one message to paste into Claude.

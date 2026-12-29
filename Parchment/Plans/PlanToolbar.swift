@@ -19,6 +19,9 @@ struct PlanToolbar: View {
                 place(entry)
                 Spacer(minLength: 0)
                 reviewButtons(changes: entry.page.isUnderReview ? model.changedLines.count : 0)
+                if model.isInOrca(entry.url) {
+                    orcaButton(entry.url)
+                }
                 moreMenu
                 if entry.page.isUnderReview {
                     approveButton
@@ -116,6 +119,23 @@ struct PlanToolbar: View {
             CopyButton(height: 32, copy: model.copyComments, label: label)
                 .help("Copy your comments to paste into Claude")
         }
+    }
+
+    /// To the terminal the conversation is in, where the user answers Claude.
+    private func orcaButton(_ url: URL) -> some View {
+        Button {
+            Task { await model.openInOrca(url) }
+        } label: {
+            HStack(spacing: 6) {
+                Text("Orca")
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 10, weight: .bold))
+            }
+            .fixedSize()
+        }
+        .buttonStyle(SoftButtonStyle(height: 32))
+        .accessibilityLabel("Open in Orca")
+        .help("Open this conversation\u{2019}s terminal in Orca")
     }
 
     private var moreMenu: some View {

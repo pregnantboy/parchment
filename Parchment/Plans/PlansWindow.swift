@@ -54,7 +54,14 @@ struct PlansWindow: View {
         .sheet(item: $connection.plansSheet) { sheet in
             ConnectSheet(sheet: sheet)
         }
+        .alert(orcaTitle, isPresented: Bindable(model).hasOrcaProblem) {} message: {
+            Text(model.orcaProblem == .missing ? "This conversation ran there." : "Its terminal and worktree may be closed.")
+        }
         .task { await model.watch() }
+    }
+
+    private var orcaTitle: String {
+        model.orcaProblem == .missing ? "Orca isn\u{2019}t on this Mac" : "Orca couldn\u{2019}t find this conversation"
     }
 
     @ViewBuilder

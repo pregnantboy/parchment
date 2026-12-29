@@ -132,17 +132,17 @@ struct MailboxTests {
     private static let text = "# Lists\n\n> Why.\n\n## Steps\n- [ ] Add a table\n- [ ] Save taps\n"
 
     /// Runs a hook the way Claude Code does, and returns what it printed.
-    private func hook(_ what: String, _ event: String, home: URL, _ more: [String: Any] = [:]) throws -> String {
-        try run(what, event, home: home, more).output
+    private func hook(_ what: String, _ event: String, home: URL, _ more: [String: Any] = [:], environment: [String: String] = [:]) throws -> String {
+        try run(what, event, home: home, more, environment: environment).output
     }
 
-    private func run(_ what: String, _ event: String, home: URL, _ more: [String: Any] = [:]) throws -> (output: String, errors: String, status: Int32) {
+    private func run(_ what: String, _ event: String, home: URL, _ more: [String: Any] = [:], environment: [String: String] = [:]) throws -> (output: String, errors: String, status: Int32) {
         var input: [String: Any] = ["session_id": "s1", "cwd": home.path, "hook_event_name": event]
         input.merge(more) { $1 }
         let process = Process(), stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
         process.arguments = [bundled.appendingPathComponent("scripts/page.py").path, what]
-        process.environment = ["HOME": home.path, "PATH": "/usr/bin:/bin"]
+        process.environment = ["HOME": home.path, "PATH": "/usr/bin:/bin"].merging(environment) { $1 }
         process.standardInput = stdin
         process.standardOutput = stdout
         process.standardError = stderr
@@ -192,6 +192,37 @@ struct MailboxTests {
             let question = ["questions": [["question": "Build this plan?"]]]
             _ = try hook("prompted", "PermissionRequest", home: home, ["tool_name": "AskUserQuestion", "tool_input": question])
             #expect(mailbox.conversation(on: page)?.state == .working)
+        }
+    }
+
+    @Test func aConversationInOrcaSaysWhereItIs() throws {
+        try started { home, page, mailbox in
+            #expect(mailbox.allConversations().place(of: page) == nil)
+            let orca = ["ORCA_TERMINAL_HANDLE": "term_1", "ORCA_PANE_KEY": "tab:leaf", "ORCA_WORKTREE_ID": "repo::/w"]
+            _ = try hook("batch", "PostToolBatch", home: home, environment: orca)
+            let place = Orca.Place(terminal: "term_1", pane: "tab:leaf", worktree: "repo::/w", folder: home.path)
+            #expect(mailbox.allConversations().place(of: page) == place)
+            // The page shows the newest conversation that is still open, so it leads to that one.
+            let file = Mailbox.folder(home: home).appendingPathComponent("sessions/other.json")
+            let real = try #require(realpath(page.path, nil).map { String(cString: $0) })
+            func other(_ state: String) throws {
+                let more: [String: Any] = ["page": real, "state": state, "pid": Int(getpid()), "at": Date().timeIntervalSince1970 + 5, "orca": ["terminal": "term_2"]]
+                try JSONSerialization.data(withJSONObject: more).write(to: file)
+            }
+            try other("working")
+            #expect(mailbox.allConversations().place(of: page)?.terminal == "term_2")
+            try other("ended")
+            #expect(mailbox.allConversations().place(of: page) == place)
+            try FileManager.default.removeItem(at: file)
+            // Its terminal may still be open once Claude has gone.
+            _ = try hook("ended", "SessionEnd", home: home, environment: orca)
+            #expect(mailbox.conversation(on: page) == nil)
+            #expect(mailbox.allConversations().place(of: page) == place)
+            // A chat has only its folder. Resumed in another terminal app, it isn't in Orca any more.
+            _ = try hook("session", "SessionStart", home: home, environment: ["ORCA_AGENT_SESSION_ID": "c1"])
+            #expect(mailbox.allConversations().place(of: page) == Orca.Place(folder: home.path))
+            _ = try hook("batch", "PostToolBatch", home: home)
+            #expect(mailbox.allConversations().place(of: page) == nil)
         }
     }
 

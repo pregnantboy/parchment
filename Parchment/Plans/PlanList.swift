@@ -89,6 +89,13 @@ struct PlanList: View {
         PlanListRow(entry: entry, isOpen: entry.url == model.selection, state: model.conversations[entry.url]?.state) {
             model.select(entry.url)
         }
+        .contextMenu {
+            if model.isInOrca(entry.url) {
+                Button("Open in Orca", systemImage: "arrow.up.right") {
+                    Task { await model.openInOrca(entry.url) }
+                }
+            }
+        }
     }
 }
 
