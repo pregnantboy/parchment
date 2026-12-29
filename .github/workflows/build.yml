@@ -2,12 +2,18 @@ name: Build
 
 on:
   push:
-    branches: ["**"]
+    # release.yml builds main.
+    branches-ignore: [main]
   pull_request:
-  # Publishing a release on GitHub (Releases > Draft a new release) builds that version
-  # and attaches Parchment.dmg to it. The workflow never creates a release itself: it used
-  # to, on every v* tag, and then GitHub refused the release being written by hand for
-  # the same tag ("a release with this tag already exists").
+  workflow_call:
+    inputs:
+      version:
+        description: The version the app reports
+        type: string
+        required: true
+  # A release written by hand on GitHub (Releases > Draft a new release) is built here too, and gets
+  # its Parchment.dmg. Pushing a tag does nothing: a workflow that made releases from tags once got
+  # in the way of one being written by hand for the same tag.
   release:
     types: [published]
 
@@ -40,10 +46,14 @@ jobs:
         run: swift test --package-path Packages/ParchmentCore
 
       - name: Set version
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
-          # A release tagged v1.2.0 makes the app report version 1.2.0; branch builds keep project.yml's.
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "VERSION_ARGS=MARKETING_VERSION=${GITHUB_REF_NAME#v} CURRENT_PROJECT_VERSION=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          # Releases report their own version; branch builds keep project.yml's.
+          if [[ -z "$VERSION" && "$GITHUB_REF" == refs/tags/v* ]]; then VERSION=${GITHUB_REF_NAME#v}; fi
+          if [ -n "$VERSION" ]; then
+            # The day, because run numbers start over in each workflow and builds have to count up.
+            echo "VERSION_ARGS=MARKETING_VERSION=$VERSION CURRENT_PROJECT_VERSION=$(date -u +%Y%m%d)" >> "$GITHUB_ENV"
           fi
 
       - name: Build app
@@ -72,6 +82,7 @@ jobs:
             sleep 5
           done
           hdiutil verify Parchment.dmg
+          /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' dmg/Parchment.app/Contents/Info.plist
 
       - name: Upload app
         # archive: false uploads Parchment.dmg as-is, instead of wrapping it in a zip.

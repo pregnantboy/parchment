@@ -53,7 +53,7 @@ Then press ⌘R in Xcode.
 
 ## Download a build without Xcode
 
-Released versions are on the repository's Releases page: download `Parchment.dmg`, open it, and drag Parchment onto the Applications shortcut next to it. Every push also builds the app on GitHub: open the repository's Actions tab, pick the latest green "Build" run, and download the `Parchment.dmg` artifact.
+Every version is on the repository's Releases page, and the newest is always at [`releases/latest/download/Parchment.dmg`](https://github.com/pregnantboy/parchment/releases/latest/download/Parchment.dmg). Open it and drag Parchment onto the Applications shortcut next to it. Pushes to other branches are built too: open the Actions tab, pick a green "Build" run, and download its `Parchment.dmg`.
 
 The app is not signed with an Apple developer certificate, so macOS blocks the first launch. Right-click the app and choose Open, then confirm. Or run:
 
@@ -63,15 +63,13 @@ xattr -dr com.apple.quarantine /Applications/Parchment.app
 
 ## Releasing
 
-Publish a release on GitHub: on the Releases page choose **Draft a new release**, pick or create a tag like `v1.0.0`, write the notes and click **Publish release**. CI then builds that version and attaches `Parchment.dmg` to the release a few minutes later.
+Every merge to `main` publishes a release by itself. GitHub builds and tests the app, then adds the release with `Parchment.dmg` attached. If the build or a test fails, nothing is published: start the run again from the Actions tab.
 
-From a terminal, this does the same:
+- **Version:** the last number goes up by one, from 2.0.0 to 2.0.1. For a bigger step, raise `MARKETING_VERSION` in `project.yml` to the version you want, like 2.1.0.
+- **Notes:** the first line of each commit since the last release. To write them yourself, add `.github/release-notes/2.1.0.md` in the same merge.
+- **No release:** put `[skip ci]` in the merge's commit message. The next release includes it.
 
-```bash
-gh release create v1.0.0 --generate-notes
-```
-
-The tag sets the version the app reports (here 1.0.0). Pushing a tag alone publishes nothing; the release is what starts the build. The newest release is always at `releases/latest/download/Parchment.dmg` in this repository.
+A release you write by hand on GitHub still works, and gets its `Parchment.dmg` a few minutes later.
 
 ## Step states
 

@@ -43,7 +43,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.parchment.Parchment
         PRODUCT_NAME: Parchment
-        MARKETING_VERSION: "0.1.0"
+        # Releases count up from the last one by themselves. Raise this for a bigger step, like 2.1.0.
+        MARKETING_VERSION: "2.0.0"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "6.0"
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor

@@ -1,0 +1,67 @@
+name: Release
+
+# Every merge to main becomes a release: this picks the version, builds and tests it, and only then
+# publishes it with Parchment.dmg. A run that fails publishes nothing and can be started again.
+on:
+  push:
+    branches: [main]
+
+# One at a time and in order, so two quick merges each get their own version.
+concurrency:
+  group: release
+  queue: max
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The version and the notes come from the tags and the commits since the last one.
+          fetch-depth: 0
+      - id: next
+        run: |
+          version=$(.github/next-version.sh)
+          echo "${version:-This commit is already in a release}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    if: needs.version.outputs.version != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: Parchment.dmg
+      - name: Publish
+        run: |
+          # When only the failed jobs are started again, a later merge may have taken the number.
+          if [ "$(.github/next-version.sh)" != "$VERSION" ]; then
+            echo "::error::$VERSION is taken by now. Choose Re-run all jobs."
+            exit 1
+          fi
+          .github/next-version.sh notes "$VERSION" > /tmp/notes.md
+          # With a file to attach, gh publishes the release only once the file is on it. A release
+          # made with this token starts no other workflow, so build.yml doesn't build it again.
+          gh release create "v$VERSION" Parchment.dmg --target "$GITHUB_SHA" --title "Parchment $VERSION" --notes-file /tmp/notes.md --latest
