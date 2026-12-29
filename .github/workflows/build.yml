@@ -3,7 +3,7 @@ name: Build
 on:
   push:
     # release.yml builds main.
-    branches-ignore: [main]
+    branches-ignore: [main, release-try]
   pull_request:
   workflow_call:
     inputs:
@@ -27,7 +27,7 @@ jobs:
     runs-on: macos-26
     permissions:
       # Needed to attach the app to a release.
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
 

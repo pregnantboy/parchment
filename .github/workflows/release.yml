@@ -4,7 +4,7 @@ name: Release
 # publishes it with Parchment.dmg. A run that fails publishes nothing and can be started again.
 on:
   push:
-    branches: [main]
+    branches: [release-try]
 
 # One at a time and in order, so two quick merges each get their own version.
 concurrency:
@@ -34,7 +34,7 @@ jobs:
     needs: version
     if: needs.version.outputs.version != ''
     permissions:
-      contents: write
+      contents: read
     uses: ./.github/workflows/build.yml
     with:
       version: ${{ needs.version.outputs.version }}
@@ -43,7 +43,7 @@ jobs:
     needs: [version, build]
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.version.outputs.version }}
@@ -64,4 +64,4 @@ jobs:
           .github/next-version.sh notes "$VERSION" > /tmp/notes.md
           # With a file to attach, gh publishes the release only once the file is on it. A release
           # made with this token starts no other workflow, so build.yml doesn't build it again.
-          gh release create "v$VERSION" Parchment.dmg --target "$GITHUB_SHA" --title "Parchment $VERSION" --notes-file /tmp/notes.md --latest
+          ls -l Parchment.dmg; shasum -a 256 Parchment.dmg; cat /tmp/notes.md; echo DRY RUN: gh release create "v$VERSION" Parchment.dmg --target "$GITHUB_SHA" --title "Parchment $VERSION" --notes-file /tmp/notes.md --latest
