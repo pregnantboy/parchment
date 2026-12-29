@@ -1,0 +1,44 @@
+# Temporary: runs the app on a Mac and takes pictures. Removed before review.
+name: Try Connect
+on:
+  push:
+    branches: [orca-try]
+concurrency:
+  group: try-connect
+  cancel-in-progress: true
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26-intel]
+        script: [orca-alert]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          [ ${{ matrix.script }} != try-connect ] || brew install tmux >/dev/null 2>&1
+          [ ${{ matrix.script }} != try-connect ] || npm install -g @anthropic-ai/claude-code >/dev/null 2>&1
+          gh release download --repo yonaskolb/XcodeGen --pattern xcodegen.zip --dir /tmp && unzip -q /tmp/xcodegen.zip -d /tmp
+          /tmp/xcodegen/bin/xcodegen generate
+          set -o pipefail
+          xcodebuild -project Parchment.xcodeproj -scheme Parchment -destination 'platform=macOS' -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | { grep -E 'error:|BUILD' || true; }
+          mkdir -p "$HOME/try" shots
+          A=$([ "$(uname -m)" = arm64 ] && echo arm64 || echo x64)
+          gh release download --repo stablyai/orca --pattern "orca-macos-$A.dmg" --dir /tmp && hdiutil attach "/tmp/orca-macos-$A.dmg" -nobrowse -mountpoint /tmp/orca-dmg | tail -1 && ditto /tmp/orca-dmg/Orca.app /Applications/Orca.app
+          ditto build/Build/Products/Release/Parchment.app "$HOME/try/Parchment Plans.app"
+          codesign --force --deep --sign - "$HOME/try/Parchment Plans.app"
+      - name: Try it
+        run: bash .github/${{ matrix.script }}.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.os }}-${{ matrix.script }}
+          path: shots
